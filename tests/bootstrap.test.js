@@ -83,3 +83,32 @@ test('库里已有自己的内容时,一条种子都不写',()=>{
     assert.equal(db.prepare('SELECT COUNT(*) n FROM properties').get().n,1);
   }finally{db.close();}
 });
+
+test('工种服务不占首页九域,后台打开后下次部署不会关回去', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    boot(db);
+    assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='trades'").get().h, 0);
+    // 首页仍是九格,板块本身没有下架
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections WHERE visible=1 AND home_visible=1').get().n, 9);
+    assert.equal(db.prepare("SELECT visible v FROM sections WHERE slug='trades'").get().v, 1);
+    db.prepare("UPDATE sections SET home_visible=1 WHERE slug='trades'").run();
+    boot(db);
+    assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='trades'").get().h, 1, '后台打开的开关被部署关回去了');
+  } finally { db.close(); }
+});
+
+test('老库升级:新增 home_visible 列时,只把工种服务收出首页', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    // 线上那张还没有 home_visible 的老表
+    db.exec(`CREATE TABLE sections (id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL,
+      name_zh TEXT NOT NULL, name_en TEXT DEFAULT '', tagline_zh TEXT DEFAULT '', tagline_en TEXT DEFAULT '',
+      icon TEXT DEFAULT '', sort_order INTEGER DEFAULT 0, visible INTEGER DEFAULT 1)`);
+    db.prepare("INSERT INTO sections (slug,name_zh) VALUES ('trades','工种服务')").run();
+    db.prepare("INSERT INTO sections (slug,name_zh) VALUES ('property','置业')").run();
+    initializeSchema(db);
+    assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='trades'").get().h, 0);
+    assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='property'").get().h, 1, '别的板块被误伤');
+  } finally { db.close(); }
+});

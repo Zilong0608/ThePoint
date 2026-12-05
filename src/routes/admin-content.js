@@ -29,8 +29,8 @@ const TABLES = {
     required: ['name']
   },
   sections: {
-    fields: ['slug', 'name_zh', 'name_en', 'tagline_zh', 'tagline_en', 'icon', 'sort_order', 'visible'],
-    nums: ['sort_order', 'visible'],
+    fields: ['slug', 'name_zh', 'name_en', 'tagline_zh', 'tagline_en', 'icon', 'sort_order', 'visible', 'home_visible'],
+    nums: ['sort_order', 'visible', 'home_visible'],
     required: ['slug', 'name_zh']
   },
   categories: {

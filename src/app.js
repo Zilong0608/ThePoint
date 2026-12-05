@@ -893,7 +893,8 @@ app.get('/go/ad/:id', (req, res) => {
 /* ---------- 主页聚合 ---------- */
 app.get('/api/home', (req, res) => {
   const viewer = currentUser(req);
-  const secs = db.prepare('SELECT * FROM sections WHERE visible=1 ORDER BY sort_order,id').all();
+  /* 首页九域只收 home_visible=1 的板块;整站导航走 /api/sections,不受这一条影响。 */
+  const secs = db.prepare('SELECT * FROM sections WHERE visible=1 AND home_visible=1 ORDER BY sort_order,id').all();
   const featuredPosts = db.prepare(`SELECT p.* FROM public_posts p LEFT JOIN vendors v ON v.id=p.vendor_id LEFT JOIN users u ON u.id=p.user_id
     WHERE p.status='approved' AND p.featured=1 AND (p.vendor_id IS NULL OR v.status='approved') AND (p.user_id IS NULL OR u.status='active')
     ORDER BY p.published_at DESC, p.id DESC LIMIT 12`).all()

@@ -113,7 +113,8 @@ CREATE TABLE IF NOT EXISTS sections (
   tagline_en TEXT DEFAULT '',
   icon TEXT DEFAULT '',
   sort_order INTEGER DEFAULT 0,
-  visible INTEGER DEFAULT 1
+  visible INTEGER DEFAULT 1,
+  home_visible INTEGER DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS categories (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -326,9 +327,12 @@ CREATE TABLE IF NOT EXISTS post_revisions (
 CREATE INDEX IF NOT EXISTS idx_post_revisions ON post_revisions(post_id,status,id);
 CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,id);`);
 {
+  /* 返回 true 表示这一列是本次新建的 —— 需要「只跑一次」的数据迁移可以挂在它上面。 */
   const addCol = (table, col, def) => {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all().map(c => c.name);
-    if (!cols.includes(col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    if (cols.includes(col)) return false;
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    return true;
   };
   addCol('properties', 'tour_url', "TEXT DEFAULT ''");
   addCol('properties', 'latitude', 'REAL');
@@ -375,6 +379,13 @@ CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,
   addCol('enquiries','assignee_id','INTEGER');
   addCol('enquiries','followup_version','INTEGER DEFAULT 0');
   addCol('enquiries','followup_updated_at',"TEXT DEFAULT ''");
+  /* 首页「九域」格子单独一个开关:板块还在、导航里照常进得去,只是不占首页一格。
+     visible=0 是整站下架,两件事不一样,所以分成两列。 */
+  if (addCol('sections','home_visible','INTEGER DEFAULT 1')) {
+    /* 挂在建列上,所以只在升级到这一版时跑一次 —— 之后姑姑在后台打开它,
+       下次部署不会再给关回去。 */
+    db.prepare("UPDATE sections SET home_visible=0 WHERE slug='trades'").run();
+  }
   addCol('admins','role',"TEXT DEFAULT 'admin'");
   addCol('admins','status',"TEXT DEFAULT 'active'");
   db.exec("UPDATE properties SET updated_at=created_at WHERE updated_at='' OR updated_at IS NULL");

@@ -447,15 +447,17 @@ const SCHEMAS = {
       <td>${esc(r.slug)}</td>
       <td>${esc(window.TPAdminI18n && TPAdminI18n.lang === "en" ? (r.tagline_en || r.tagline_zh) : r.tagline_zh)}</td>
       <td><span class="tag ${r.visible ? 'green' : 'red'}">${r.visible ? '显示' : '隐藏'}</span></td>
+      <td><span class="tag ${r.home_visible ? 'green' : ''}">${r.home_visible ? '上首页' : '不上首页'}</span></td>
       <td>${esc(r.sort_order)}</td>`,
-    heads: ['板块', 'Slug', '标语', '状态', '排序'],
+    heads: ['板块', 'Slug', '标语', '状态', '首页九域', '排序'],
     fields: [
       { k: 'name_zh', l: '名称(中文)*' }, { k: 'name_en', l: 'Name (EN)' },
       { k: 'slug', l: 'Slug(URL 标识,如 living)*' },
       { k: 'sort_order', l: '排序(小的在前)', type: 'number' },
       { k: 'tagline_zh', l: '标语(中文)', full: 1 },
       { k: 'tagline_en', l: 'Tagline (EN)', full: 1 },
-      { k: 'visible', l: '在前台显示', type: 'check' }
+      { k: 'visible', l: '在前台显示', type: 'check' },
+      { k: 'home_visible', l: '在首页「九域」格子里展示(关掉后仍可从导航进入)', type: 'check', full: 1 }
     ]
   },
   categories: {
@@ -720,7 +722,7 @@ function openForm(name, row, recovered) {
   $('#modal').innerHTML = `
     <h3>${isNew ? cfg.addLabel.replace('+ ', '') : '编辑 · ' + esc(row.title || row.name || row.title_zh || row.name_zh || '')}</h3>
     <form id="mform"><div class="fgrid">
-      ${cfg.fields.map(f => `<div class="f${f.full ? ' full' : ''}"${f.rental ? ' data-rental' : ''}>${fieldHTML(f, row ? row[f.k] : (f.k === 'visible' ? 1 : f.k === 'status' ? '在售' : null))}</div>`).join('')}
+      ${cfg.fields.map(f => `<div class="f${f.full ? ' full' : ''}"${f.rental ? ' data-rental' : ''}>${fieldHTML(f, row ? row[f.k] : (f.k === 'visible' || f.k === 'home_visible' ? 1 : f.k === 'status' ? '在售' : null))}</div>`).join('')}
     </div>
     <div class="actions">
       <button type="button" class="btn" id="m-cancel">取消</button>
