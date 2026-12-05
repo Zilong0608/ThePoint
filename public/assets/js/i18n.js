@@ -57,7 +57,7 @@
     journal: ['一点资讯', 'Journal'],
     partners: ['一点伙伴', 'Partners'],
     services: ['一点服务', 'Services'],
-    slogan: ['落地新西兰,一点全通', 'One Point, All Connected'],
+    slogan: ['摆渡NZ,一点通', 'One Point, All Connected'],
     myPosts: ['我的发布', 'My posts'],
     newPost: ['发布新内容', 'New post'],
     search: ['搜索', 'Search'],

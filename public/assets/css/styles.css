@@ -514,6 +514,8 @@ html.intro-lock{overflow:hidden}
 
 /* 鎏金字 */
 .gold{background:linear-gradient(100deg,#B99C5F,#EBD9A6 45%,#A98F58 85%);-webkit-background-clip:text;background-clip:text;color:transparent}
+/* 中文后面紧跟拉丁字母时补一点气口,否则「摆渡NZ」会挤在一起 */
+.display .lat{margin-left:.1em;letter-spacing:.04em}
 
 /* 标题逐行升起 & 元素渐入(intro 结束后触发) */
 .lm{display:block;overflow:hidden}

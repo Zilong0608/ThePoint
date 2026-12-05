@@ -24,3 +24,6 @@ Thumbs.db
 # Original reference material is local only
 docs/reference/
 docs/archive/static-demo/
+
+# 本地预览配置(Claude Code 启动 dev server 用)
+.claude/
