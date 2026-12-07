@@ -41,11 +41,18 @@ test('老站内容随部署写入:房源分成在售与成交往绩,经纪人按
     /* 上架时间要按老站的原始日期,否则「最新上架」全是部署那一天 */
     assert.ok(n("SELECT COUNT(*) n FROM properties WHERE legacy_id IS NOT NULL AND created_at < '2026-01-01'")>100);
 
-    /* 配图一律是随代码发布的 public/media,不依赖持久化磁盘,也不再外链老站服务器 */
-    const images=db.prepare("SELECT images FROM properties WHERE legacy_id IS NOT NULL").all()
-      .flatMap(r=>JSON.parse(r.images));
-    assert.ok(images.length>150);
-    for(const p of images)assert.match(p,/^media\/[\w.-]+$/,p);
+    /* 封面走随代码发布的 public/media(列表页一屏几十张,要快),
+       相册走对象存储。两者都不能再外链老站的服务器 —— 那台机器不在我们手里。 */
+    const sets=db.prepare("SELECT images FROM properties WHERE legacy_id IS NOT NULL").all()
+      .map(r=>JSON.parse(r.images)).filter(a=>a.length);
+    assert.ok(sets.length>150);
+    for(const images of sets){
+      assert.match(images[0],/^media\/[\w.-]+$/,images[0]);
+      for(const url of images.slice(1)){
+        assert.match(url,/^https:\/\//,url);
+        assert.doesNotMatch(url,/thepoint\.co\.nz/,`还在外链老站:${url}`);
+      }
+    }
 
     /* 经纪人:老站那批进来了,后台原有的那几位按姓名合并,不重复 */
     assert.ok(n('SELECT COUNT(*) n FROM agents')>=15);
