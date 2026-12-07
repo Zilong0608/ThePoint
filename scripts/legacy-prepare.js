@@ -172,13 +172,13 @@ const pageData = (() => {
    译文混在里面每跑一次就没了。没有这个文件也能跑,只是英文站退回显示城区名。 */
 const translations = (() => {
   const f = path.join(__dirname, '..', 'data', 'legacy', 'translations.json');
-  if (!fs.existsSync(f)) return { properties: {}, news: {} };
+  if (!fs.existsSync(f)) return { properties: {}, news: {}, partners: {} };
   try {
     const t = JSON.parse(fs.readFileSync(f, 'utf8'));
-    return { properties: t.properties || {}, news: t.news || {} };
+    return { properties: t.properties || {}, news: t.news || {}, partners: t.partners || {} };
   } catch (e) {
     console.log(`translations.json 读取失败,这次不带英文:${e.message}`);
-    return { properties: {}, news: {} };
+    return { properties: {}, news: {}, partners: {} };
   }
 })();
 
@@ -375,6 +375,38 @@ const properties = rawProps.map(r => {
 });
 /* 新的在前:导入时按这个顺序写,后台列表和前台「最新上架」才合乎直觉 */
 properties.sort((a, b) => (a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0));
+
+/* ---------- 合作机构 ----------
+   老站的 ms_agency：27 家，每家都带真实简介和分类（ms_servicetype）。
+   本站原来的「合作伙伴」只有 12 个名字加 logo，内容层一直是空的。 */
+const SERVICE_TYPES = (() => {
+  const f = path.join(SRC, 'service_types.json');
+  if (!fs.existsSync(f)) return new Map();
+  try { return new Map(JSON.parse(fs.readFileSync(f, 'utf8')).map(t => [t.id, oneLine(decode(t.name))])); }
+  catch (e) { return new Map(); }
+})();
+const rawAgencies = (() => {
+  const f = path.join(SRC, 'agencies.json');
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : [];
+})();
+const partners = rawAgencies.map(a => {
+  const body = toText(a.content && a.content.rendered);
+  const tr = (translations.partners || {})[a.id] || {};
+  /* 第一句当一句话介绍；太长就不当，卡片上放不下 */
+  const first = (body.split('\n').find(l => l.trim()) || '').trim();
+  return {
+    legacy_id: a.id,
+    name: oneLine(decode(a.title.rendered)),
+    category: (a.ms_servicetype || []).map(i => SERVICE_TYPES.get(i)).filter(Boolean)[0] || '',
+    tagline: first.length <= 60 ? first : '',
+    tagline_en: tr.tagline_en || '',
+    description: body,
+    description_en: tr.description_en || '',
+    logo: imageFor(a.featured_media),
+    url: '',
+    source_url: a.link || ''
+  };
+}).filter(p => p.name);
 
 /* ---------- 资讯:只搬最近的 N 条 ---------- */
 /* 老站在每篇文章里塞了四样不属于正文的东西：
@@ -575,7 +607,7 @@ function reviewList() {
 
 (async () => {
   /* 同名合并掉的那位经纪人,他的照片就没人引用了 —— 别下回来占地方 */
-  const used = new Set([...agentList.map(a => a.photo), ...properties.map(p => p.image), ...news.map(n => n.image)]
+  const used = new Set([...agentList.map(a => a.photo), ...properties.map(p => p.image), ...news.map(n => n.image), ...partners.map(p => p.logo)]
     .filter(Boolean).map(p => p.replace(/^media\//, '').replace(/\.[^.]+$/, '')));
   for (const name of [...wanted.keys()]) if (!used.has(name)) wanted.delete(name);
 
@@ -586,6 +618,7 @@ function reviewList() {
   write('agents.json', agentList);
   write('properties.json', properties);
   write('news.json', news);
+  write('partners.json', partners);
   fs.writeFileSync(path.join(OUT, 'REVIEW.md'), reviewList(), 'utf8');
 
   const sold = properties.filter(p => p.status === '已售').length;
@@ -598,6 +631,7 @@ function reviewList() {
   console.log(`              老站相册共 ${properties.reduce((n, p) => n + p.gallery_count, 0)} 张(走 R2,不进仓库)`);
   console.log(`              封面改用相册第一张的 ${properties.filter(p => /lg-c\d/.test(p.image)).length} 套,仍用 MARS 占位图的 ${properties.filter(p => /placeholder/.test(p.image)).length} 套`);
   console.log(`  资讯        ${news.length} 条(最近的),有英文的 ${news.filter(n => n.title_en).length} 条`);
+  console.log(`  合作机构    ${partners.length} 家,有分类 ${partners.filter(p => p.category).length} / 有简介 ${partners.filter(p => p.description).length} / 有 logo ${partners.filter(p => p.logo).length}`);
   console.log(`  英文         房源标题 ${properties.filter(p => p.title_en).length}/${properties.length},房源描述 ${properties.filter(p => p.description_en).length}/${properties.length}`);
   console.log(`  配图        ${wanted.size} 个文件 → public/media/,新下载 ${img.got},已存在 ${img.skipped},失败 ${img.failed}`);
   console.log(`              转 JPEG / 压到 1200px:处理 ${small.converted} 张,整批共 ${(small.bytes / 1048576).toFixed(1)} MB`);

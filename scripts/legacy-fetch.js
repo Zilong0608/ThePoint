@@ -31,7 +31,7 @@ const TYPES = {
   pages: 'wp/v2/pages'
 };
 /* 分类法(房源所在区域等),用来把 ID 翻译成名字 */
-const TAXONOMIES = { property_areas: 'wp/v2/ms_propertyarea', categories: 'wp/v2/categories', tags: 'wp/v2/tags' };
+const TAXONOMIES = { property_areas: 'wp/v2/ms_propertyarea', service_types: 'wp/v2/ms_servicetype', categories: 'wp/v2/categories', tags: 'wp/v2/tags' };
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

@@ -330,6 +330,27 @@ section{position:relative;z-index:1}
    PARTNERS LOGO WALL
    ============================================================ */
 .partners{background:var(--paper-soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+/* 专项咨询窗口 */
+.eq-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:34px;margin-top:10px;align-items:start}
+.eq-form{background:var(--paper-card);border:1px solid var(--line);padding:30px 28px}
+.eq-side{background:var(--paper-soft);border:1px solid var(--line);padding:26px 24px}
+.eq-side h4{font-family:var(--serif);font-size:18px;margin:0 0 14px}
+.eq-side ul{margin:0;padding-left:18px;color:var(--ink-2);font-size:14px;line-height:2}
+@media(max-width:860px){.eq-layout{grid-template-columns:1fr}}
+
+/* 合作伙伴名录(原来是一面 logo 墙,机构多起来之后光摆 logo 看不出谁是干什么的) */
+.pt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:40px}
+.pt-card{position:relative;background:var(--paper-card);border:1px solid var(--line);padding:26px 24px;display:flex;flex-direction:column;gap:14px}
+.pt-card.featured{border-color:var(--accent)}
+.pt-logo{height:76px;background-size:contain;background-position:left center;background-repeat:no-repeat}
+.pt-logo--empty{display:flex;align-items:center;justify-content:flex-start;font-family:var(--serif);font-size:38px;color:var(--accent-deep)}
+.pt-card .cat{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-deep)}
+.pt-card h3{font-family:var(--serif);font-size:21px;margin:4px 0 0;line-height:1.35}
+.pt-blurb{color:var(--ink-2);font-size:14px;line-height:1.8;margin:10px 0 0}
+.pt-card .svc-contacts{margin-top:auto;padding-top:12px}
+@media(max-width:900px){.pt-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.pt-grid{grid-template-columns:1fr}}
+
 .logo-wall{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:50px}
 .logo-wall .cell{background:var(--paper-card);aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;padding:22px;transition:.5s}
 .logo-wall .cell:hover{background:var(--paper-soft)}

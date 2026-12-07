@@ -375,6 +375,10 @@ CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,
   /* 客户自填的来意:question 咨询问题 / viewing 预约看房 / info_pack 索取资料 / callback 要求回电。
      与 type(线索入口)分开存:同一个房源页既可能是问问题,也可能是要回电。 */
   addCol('enquiries','intent',"TEXT DEFAULT ''");
+  /* 专项咨询窗口（移民留学……）的题目。以后再开新窗口只是多一个取值，
+     不用再加表、不用再加页面。 */
+  addCol('enquiries','topic',"TEXT DEFAULT ''");
+  addCol('enquiries','wechat',"TEXT DEFAULT ''");
   addCol('enquiries','lead_status',"TEXT DEFAULT 'new'");
   addCol('enquiries','assignee_id','INTEGER');
   addCol('enquiries','followup_version','INTEGER DEFAULT 0');
@@ -386,11 +390,17 @@ CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,
        下次部署不会再给关回去。 */
     db.prepare("UPDATE sections SET home_visible=0 WHERE slug='trades'").run();
   }
+  /* 合作伙伴从「一面 logo 墙」升级成能装内容的名录:老站那 27 家都带着真实简介,
+     只摆个 logo 太浪费。字段跟 services 对齐,前台也用同一套分类筛选。 */
+  for (const col of [['tagline',"TEXT DEFAULT ''"],['tagline_en',"TEXT DEFAULT ''"],
+    ['description',"TEXT DEFAULT ''"],['description_en',"TEXT DEFAULT ''"],
+    ['phone',"TEXT DEFAULT ''"],['email',"TEXT DEFAULT ''"],['featured','INTEGER DEFAULT 0']])
+    addCol('partners', col[0], col[1]);
   /* 二维码:微信、公众号、订阅杂志…… 凡是有人或有商家的地方都可能要贴一个。
      跟 logo / 照片分开存:那些是形象图,这个是要被扫的,前台展示方式不一样。 */
   for (const table of ['agents', 'vendors', 'services', 'partners']) addCol(table, 'qrcode', "TEXT DEFAULT ''");
   /* 老站搬过来的记录留个出处,便于日后对账;本站自己新建的为空。 */
-  for (const table of ['properties', 'agents', 'news']) addCol(table, 'legacy_id', 'INTEGER');
+  for (const table of ['properties', 'agents', 'news', 'partners']) addCol(table, 'legacy_id', 'INTEGER');
   addCol('admins','role',"TEXT DEFAULT 'admin'");
   addCol('admins','status',"TEXT DEFAULT 'active'");
   db.exec("UPDATE properties SET updated_at=created_at WHERE updated_at='' OR updated_at IS NULL");

@@ -34,7 +34,7 @@ test('首批真实内容写入一次,配图走随代码发布的 public/media',(
     // 这一项管的是种子数据本身；老站搬过来的那批带 legacy_id，在 legacy-import.test.js 里单独管
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(seeded('agents'),6);
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM partners').get().n,12);
+    assert.equal(seeded('partners'),12);
     // 搭站期间那三套示例房源已经删了，现在房源全部来自老站
     assert.equal(seeded('properties'),0);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE images LIKE '%prop-albany%' OR images LIKE '%prop-dairyflat%'").get().n,0);
@@ -43,7 +43,7 @@ test('首批真实内容写入一次,配图走随代码发布的 public/media',(
     // 配图一律指向随代码发布的 public/media,不依赖持久化磁盘上的 uploads
     const paths=[
       ...db.prepare('SELECT photo p FROM agents WHERE legacy_id IS NULL').all().map(r=>r.p),
-      ...db.prepare('SELECT logo p FROM partners').all().map(r=>r.p)
+      ...db.prepare('SELECT logo p FROM partners WHERE legacy_id IS NULL').all().map(r=>r.p)
     ];
     assert.equal(paths.length,18);
     for(const p of paths)assert.match(p,/^media\/[\w.-]+$/,p);
@@ -89,7 +89,7 @@ test('后台删改过的内容,下次部署不会被塞回来',()=>{
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(db.prepare("SELECT COUNT(*) n FROM agents WHERE name='Nik Butler'").get().n,0,'删掉的专家复活了');
     assert.equal(seeded('agents'),5);
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM partners').get().n,9);
+    assert.equal(seeded('partners'),9);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM properties').get().n,before,'房源被重复写入了');
     assert.equal(db.prepare('SELECT title FROM properties WHERE id=?').get(victim).title,'改过的标题');
   }finally{db.close();}
@@ -106,7 +106,7 @@ test('库里已有自己的内容时,一条种子都不写',()=>{
     // 老站搬迁是另一回事，走自己的开关；这里只看种子数据有没有被塞进来
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(seeded('agents'),1);
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM partners').get().n,1);
+    assert.equal(seeded('partners'),1);
     assert.equal(seeded('properties'),1);
   }finally{db.close();}
 });

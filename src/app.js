@@ -617,7 +617,12 @@ app.get('/api/news/:id', (req, res) => {
 });
 /* 伙伴 */
 app.get('/api/partners', (req, res) => {
-  res.json(db.prepare('SELECT id,name,category,logo,url,qrcode FROM partners WHERE visible=1 ORDER BY sort_order,id').all());
+  const rows = db.prepare(`SELECT id,name,category,tagline,tagline_en,description,description_en,
+    phone,email,logo,url,qrcode,featured FROM partners WHERE visible=1
+    ORDER BY featured DESC, sort_order, id`).all();
+  /* 分类清单给前台画筛选条用,跟 /api/services 一个套路 */
+  const categories = [...new Set(rows.map(r => r.category).filter(Boolean))];
+  res.json({ items: rows, categories });
 });
 /* 服务名录(过期的自动隐藏;推荐的排前面) */
 app.get('/api/services', (req, res) => {
@@ -718,9 +723,10 @@ app.post('/api/enquiries', (req, res) => {
   if (b.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(b.email))) return res.status(400).json({ error: '邮箱格式不正确' });
   const vendorId = b.vendor_id ? Number(b.vendor_id) : null;
   const at = pickAttr(b);
-  db.prepare('INSERT INTO enquiries (type,intent,name,email,phone,message,agent_id,property_id,vendor_id,source,ad_id,utm,landing,viewing_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-    .run(String(b.type || 'general'), intent, String(b.name || '').slice(0, 100), String(b.email || '').slice(0, 200),
-      String(b.phone || '').slice(0, 50), String(b.message || '').slice(0, 5000),
+  db.prepare('INSERT INTO enquiries (type,topic,intent,name,email,phone,wechat,message,agent_id,property_id,vendor_id,source,ad_id,utm,landing,viewing_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+    .run(String(b.type || 'general'), String(b.topic || '').slice(0, 40), intent,
+      String(b.name || '').slice(0, 100), String(b.email || '').slice(0, 200),
+      String(b.phone || '').slice(0, 50), String(b.wechat || '').slice(0, 80), String(b.message || '').slice(0, 5000),
       property ? property.agent_id : b.agent_id ? Number(b.agent_id) : null, b.property_id ? Number(b.property_id) : null, vendorId,
       at.source, at.ad_id, at.utm, at.landing, viewingAt);
   /* 线索来自站内广告位 → 计入该广告的转化数 */
@@ -1770,6 +1776,7 @@ app.get('/sitemap.xml', (req, res) => {
   const add = (loc, priority) => urls.push(`<url><loc>${base}/${loc}</loc><priority>${priority}</priority></url>`);
   add('', '1.0');
   ['properties.html', 'council.html', 'experts.html', 'news.html', 'partners.html', 'services.html', 'join.html'].forEach(p => add(p, '0.8'));
+  ['study','immigration'].forEach(t => add('enquiry.html?topic=' + t, '0.7'));
   db.prepare('SELECT slug FROM sections WHERE visible=1').all().forEach(s =>
     add(s.slug === 'property' ? 'properties.html' : `section.html?s=${s.slug}`, '0.8'));
   db.prepare("SELECT id FROM properties WHERE status != '下架'").all().forEach(r => add(`property.html?id=${r.id}`, '0.7'));
@@ -1788,7 +1795,7 @@ app.get('/robots.txt', (req, res) => {
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const publicFiles = new Set(['/', '/index.html', '/404.html', '/account.html', '/article.html', '/disclaimer.html',
-    '/expert.html', '/experts.html', '/investors.html', '/join.html', '/me.html', '/news.html', '/partners.html', '/post.html',
+    '/enquiry.html', '/expert.html', '/experts.html', '/investors.html', '/join.html', '/me.html', '/news.html', '/partners.html', '/post.html',
     '/council.html', '/assets/js/council.js', '/assets/js/council-content.js', '/assets/css/council.css', '/privacy.html', '/properties.html', '/property.html', '/reset.html', '/search.html', '/section.html',
     '/services.html', '/vendor.html', '/assets/js/app.js', '/assets/js/content.js', '/assets/js/i18n.js', '/assets/js/script.js', '/assets/css/styles.css', '/assets/js/property-map.js', '/assets/css/property-map.css',
     '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',

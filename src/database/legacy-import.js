@@ -56,7 +56,8 @@ module.exports = function importLegacyContent(db) {
   const agents = load('agents') || [];
   const properties = load('properties') || [];
   const news = load('news') || [];
-  if (!agents.length && !properties.length && !news.length) return;   /* 数据文件不在,什么也不做 */
+  const partners = load('partners') || [];
+  if (!agents.length && !properties.length && !news.length && !partners.length) return;   /* 数据文件不在,什么也不做 */
 
   const done = [];
 
@@ -152,6 +153,59 @@ module.exports = function importLegacyContent(db) {
         SELECT DISTINCT suburb, 999 FROM properties WHERE suburb != ''`).run();
       done.push(`房源 新增 ${added} 套(其中已成交 ${sold} 套,配图共 ${shots} 张)${skipped ? `、跳过重复 ${skipped} 套` : ''}`);
     }
+  }
+
+  /* ---------- 合作机构 ----------
+     后台种子里那 12 家跟老站的 27 家大部分是同一批，只是名字写法不一样
+     （「Crimson」 vs 「Crimson Education NZ」）。按归一化后的名字对，对上的只补空字段，
+     不动姑姑已经填过的 logo 和网址；对不上的才新增。 */
+  {
+    /* 同一家机构两边写法差很远：
+         Crimson            / Crimson Education NZ
+         Archiland 奥克兰建筑设计院 / 奥克兰建筑设计院
+         AEQ Furniture 美惠优家俱城 / AEQ Furniture美惠优家具
+       所以不能只比前缀：去掉空格标点后互相包含也算，拉丁字母部分相同也算。
+       实在对不上的就在下面列出来 —— 比让重复条目滑进去强。 */
+    const ALIASES = {
+      '新西兰专业领航标杆：K3律师、会计事务所及商业咨询公司': 'K3 Consulting Accounting Legal'
+    };
+    const key = n => String(n || '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, '');
+    const latin = n => String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const existing = db.prepare('SELECT id,name,category,tagline,description,logo,url FROM partners').all();
+    const findMatch = rawName => {
+      const name = ALIASES[rawName] || rawName;
+      const k = key(name), kl = latin(name);
+      if (!k) return null;
+      return existing.find(e => {
+        const ek = key(e.name), el = latin(e.name);
+        if (!ek) return false;
+        if (ek === k) return true;
+        if (k.length > 3 && ek.length > 3 && (ek.includes(k) || k.includes(ek))) return true;
+        return kl.length > 3 && kl === el;
+      }) || null;
+    };
+    const maxSort = db.prepare('SELECT COALESCE(MAX(sort_order),0) m FROM partners').get().m;
+    const insert = db.prepare(`INSERT INTO partners
+      (name,category,tagline,tagline_en,description,description_en,logo,url,legacy_id,sort_order,visible)
+      VALUES (?,?,?,?,?,?,?,?,?,?,1)`);
+    let added = 0, filled = 0;
+    partners.forEach((p, i) => {
+      const hit = findMatch(p.name);
+      if (hit) {
+        const patch = {};
+        for (const k of ['category', 'tagline', 'description', 'logo']) if (!hit[k] && p[k]) patch[k] = p[k];
+        if (!Object.keys(patch).length) return;
+        const keys = Object.keys(patch);
+        db.prepare(`UPDATE partners SET ${keys.map(k => `${k}=?`).join(',')} WHERE id=?`)
+          .run(...keys.map(k => patch[k]), hit.id);
+        filled++;
+      } else {
+        insert.run(p.name, p.category, p.tagline, p.tagline_en || '', p.description, p.description_en || '',
+          p.logo, p.url || '', p.legacy_id, maxSort + i + 1);
+        added++;
+      }
+    });
+    if (added || filled) done.push(`合作机构 新增 ${added} 家、补全 ${filled} 家`);
   }
 
   /* ---------- 资讯:只搬最近的 20 条 ---------- */

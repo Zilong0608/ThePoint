@@ -829,15 +829,121 @@
     load();
   }
 
+  /* ---------- 专项咨询窗口 ----------
+     一个页面装多个窗口，用 ?topic= 分。以后再开新的（贷款、美容、什么都行），
+     在这里加一条配置就行 —— 不用新建页面，更不用往顶部导航再塞一个入口。 */
+  const ENQUIRY_TOPICS = [
+    { key: 'study', zh: '留学', en: 'Study',
+      leadZh: '留下联系方式和您的留学需求，一点为您对接合适的顾问。',
+      leadEn: 'Leave your contact details and what you need, and we will connect you with the right adviser.',
+      phZh: '想读什么课程或学校？学生现在读几年级？计划什么时候入学？',
+      phEn: 'Which course or school? What year is the student in now? When do you plan to start?',
+      noteZh: ['官方一级代理的学校资源，不收中介费的留学签证服务', '中学、预科、本科、研究生均可咨询', '一并可谈陪读、住宿与学区房'],
+      noteEn: ['Direct school representation, with no agency fee on student visa applications', 'Secondary, foundation, undergraduate and postgraduate', 'We can also cover guardianship, accommodation and school-zone housing'] },
+    { key: 'immigration', zh: '移民', en: 'Immigration',
+      leadZh: '留下联系方式和您的移民需求，一点为您对接持牙的持片顾问。',
+      leadEn: 'Leave your contact details and what you need, and we will connect you with a licensed adviser.',
+      phZh: '现在持什么签证？想申请哪一类（工签 / 技移 / 创业 / 家庭共聚）？',
+      phEn: 'What visa do you hold now? Which category are you looking at (work, skilled, business, family)?',
+      noteZh: ['持牙移民顾问（Licensed Immigration Adviser）对接', '工签、技术移民、创业、家庭共聚均可咨询', '先评估再决定，不承诺结果'],
+      noteEn: ['Referred to a Licensed Immigration Adviser', 'Work, skilled migrant, business and family categories', 'Assessment first — we do not promise outcomes'] }
+  ];
+  async function pageEnquiry() {
+    const en = TP.lang === 'en';
+    const tabs = $('#eq-topics');
+    const want = param('topic');
+    let topic = ENQUIRY_TOPICS.find(t => t.key === want) || ENQUIRY_TOPICS[0];
+
+    document.title = (en ? `${topic.en} enquiry` : `${topic.zh}咨询`) + ' · THE POINT';
+    $('#eq-eyebrow').textContent = 'Enquiry';
+    if (en) {
+      $('#eq-name').placeholder = 'Full name';
+      $('#eq-phone').placeholder = 'Phone';
+      $('#eq-email').placeholder = 'Email';
+      $('#eq-wechat').placeholder = 'WeChat (optional)';
+      $('#eq-form-title').textContent = 'Tell us what you need';
+      $('#eq-submit').textContent = 'Send enquiry';
+      $('#eq-privacy').textContent = 'We use these details only to reply to your enquiry. We do not pass them to third parties.';
+    }
+
+    function apply() {
+      $('#eq-title').textContent = en ? `${topic.en} enquiry` : `${topic.zh}咨询`;
+      $('#eq-lead').textContent = en ? topic.leadEn : topic.leadZh;
+      $('#eq-message').placeholder = en ? topic.phEn : topic.phZh;
+      $('#eq-topic').value = topic.key;
+      const notes = en ? topic.noteEn : topic.noteZh;
+      $('#eq-side').innerHTML = `<h4>${en ? 'What we can help with' : '我们能帮上什么'}</h4><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>`;
+      history.replaceState(null, '', `enquiry.html?topic=${topic.key}`);
+      document.title = (en ? `${topic.en} enquiry` : `${topic.zh}咨询`) + ' · THE POINT';
+    }
+
+    tabs.innerHTML = ENQUIRY_TOPICS.map(t =>
+      `<button type="button" role="tab" data-topic="${t.key}"${t.key === topic.key ? ' class="on" aria-selected="true"' : ' aria-selected="false"'}>${en ? t.en : t.zh}</button>`).join('');
+    tabs.addEventListener('click', e => {
+      const b = e.target.closest('[data-topic]');
+      if (!b) return;
+      topic = ENQUIRY_TOPICS.find(t => t.key === b.dataset.topic) || topic;
+      $$('button', tabs).forEach(x => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-selected', String(x === b));
+      });
+      apply();
+    });
+    apply();
+    bindForms($('.eq-form'));
+  }
+
   /* ---------- 伙伴 ---------- */
+  /* 合作伙伴：从一面 logo 墙改成可筛选的名录 —— 每家都有真实简介，
+     只摆 logo 太浪费；以后机构越加越多，也靠分类收着，不至于摆满一屏。 */
   async function pagePartners() {
     const wall = $('#logo-wall');
-    const partners = await api('/api/partners');
-    wall.innerHTML = partners.map(p => {
-      const img = `<img src="${esc(p.logo || 'media/logo.svg')}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy">`;
-      const qr = qrHTML(p.qrcode, TP.lang === 'en' ? `Scan · ${p.name}` : `扫码 · ${p.name}`);
-      return `<div class="cell">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${img}</a>` : img}${qr}</div>`;
-    }).join('');
+    const tabs = $('#partner-tabs');
+    const en = TP.lang === 'en';
+    let current = param('c') || '';
+    const data = await api('/api/partners');
+
+    if (tabs && !tabs.dataset.built) {
+      tabs.innerHTML = `<button class="svc-tab${current ? '' : ' on'}" data-cat="">${en ? 'All' : '全部'}</button>` +
+        data.categories.map(c => `<button class="svc-tab${c === current ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+      tabs.dataset.built = '1';
+      tabs.addEventListener('click', e => {
+        const b = e.target.closest('.svc-tab');
+        if (!b) return;
+        $$('.svc-tab', tabs).forEach(x => x.classList.toggle('on', x === b));
+        current = b.dataset.cat;
+        history.replaceState(null, '', current ? `partners.html?c=${encodeURIComponent(current)}` : 'partners.html');
+        paint();
+      });
+    }
+
+    function paint() {
+      const list = current ? data.items.filter(p => p.category === current) : data.items;
+      wall.innerHTML = list.length ? list.map((p, i) => {
+        const site = safeHttp(p.url);
+        const logo = p.logo
+          ? `<div class="pt-logo" style="background-image:url('${esc(p.logo)}')"></div>`
+          : `<div class="pt-logo pt-logo--empty">${esc(p.name.slice(0, 1))}</div>`;
+        const blurb = TP.L(p, 'tagline') || TP.L(p, 'description');
+        return `<article class="pt-card${p.featured ? ' featured' : ''} reveal in d${i % 3}">
+          ${p.featured ? `<span class="svc-star">${en ? 'Featured' : '重点伙伴'}</span>` : ''}
+          ${logo}
+          <div class="pt-body">
+            ${p.category ? `<span class="cat">${esc(p.category)}</span>` : ''}
+            <h3>${esc(p.name)}</h3>
+            ${blurb ? `<p class="pt-blurb">${esc(blurb)}</p>` : ''}
+            <div class="svc-contacts">
+              ${p.phone ? `<a href="tel:${esc(p.phone.replace(/\s/g, ''))}">☎ ${esc(p.phone)}</a>` : ''}
+              ${p.email ? `<a href="mailto:${esc(p.email)}">✉ ${esc(p.email)}</a>` : ''}
+              ${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer">${en ? 'Website' : '官网'} →</a>` : ''}
+            </div>
+            ${qrHTML(p.qrcode, en ? `Scan · ${p.name}` : `扫码 · ${p.name}`)}
+          </div>
+        </article>`;
+      }).join('') : `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:50px 0">${en ? 'No partners in this category yet.' : '该类别暂无伙伴'}</p>`;
+      reveal(wall);
+    }
+    paint();
   }
 
   /* ============================================================
@@ -1422,12 +1528,12 @@
     lf.addEventListener('submit', async e => {
       e.preventDefault(); err.textContent = '';
       const body = {}; new FormData(lf).forEach((v, k) => body[k] = v);
-      try { await post('/api/auth/login', body); go(); } catch (ex) { err.textContent = ex.message; }
+      try { await post('/api/auth/login', body); TP.clearNavCache(); go(); } catch (ex) { err.textContent = ex.message; }
     });
     rf.addEventListener('submit', async e => {
       e.preventDefault(); err.textContent = '';
       const body = {}; new FormData(rf).forEach((v, k) => body[k] = v);
-      try { await post('/api/auth/register', body); go(); } catch (ex) { err.textContent = ex.message; }
+      try { await post('/api/auth/register', body); TP.clearNavCache(); go(); } catch (ex) { err.textContent = ex.message; }
     });
     return Promise.resolve();
   }
@@ -1688,7 +1794,7 @@
       }catch(err){panel.textContent=err.message;}
     });
 
-    $('#btn-logout').addEventListener('click', async () => { await post('/api/auth/logout', {}); location.href = 'index.html'; });
+    $('#btn-logout').addEventListener('click', async () => { await post('/api/auth/logout', {}); TP.clearNavCache(); location.href = 'index.html'; });
 
     /* 站内通知 */
     async function showNotifications() {
@@ -2160,6 +2266,7 @@
     expert: pageExpert,
     news: pageNews,
     article: pageArticle,
+    enquiry: pageEnquiry,
     partners: pagePartners,
     services: pageServices,
     home: pageHome,

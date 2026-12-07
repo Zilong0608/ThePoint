@@ -20,8 +20,8 @@
         if(token!==generation||!panel.isConnected)return;
         panel.querySelector('[data-lead-message]').textContent=`共 ${rows.length} 条`;
         list.innerHTML=rows.length?rows.map(r=>`<article class="msgcard${r.is_read?'':' unread'}" data-lead="${r.id}">
-          <div class="mh"><div><span class="tag">${ctx.TYPE_LABEL[r.type]||esc(r.type)}</span>${intentOf(r)?` <span class="tag tag--intent">${ctx.INTENT_LABEL[intentOf(r)]||esc(intentOf(r))}</span>`:''} <b>${esc(r.name||'未留名')}</b> <span class="tag lead-badge">${labels[r.lead_status]||'待联系'}</span></div><span class="meta">${esc(r.created_at)}</span></div>
-          <p class="meta">${[r.phone,r.email].filter(Boolean).map(esc).join(' · ')}</p>
+          <div class="mh"><div><span class="tag">${ctx.TYPE_LABEL[r.type]||esc(r.type)}</span>${r.topic?` <span class="tag">${(ctx.TOPIC_LABEL||{})[r.topic]||esc(r.topic)}</span>`:''}${intentOf(r)?` <span class="tag tag--intent">${ctx.INTENT_LABEL[intentOf(r)]||esc(intentOf(r))}</span>`:''} <b>${esc(r.name||'未留名')}</b> <span class="tag lead-badge">${labels[r.lead_status]||'待联系'}</span></div><span class="meta">${esc(r.created_at)}</span></div>
+          <p class="meta">${[r.phone,r.email,r.wechat&&('微信 '+r.wechat)].filter(Boolean).map(esc).join(' · ')}</p>
           ${r.property_title?`<p class="meta">房源：${esc(r.property_title)}</p>`:''}${r.agent_name?`<p class="meta">负责专家：${esc(r.agent_name)}</p>`:''}${r.vendor_name?`<p class="meta">入驻方：${esc(r.vendor_name)}</p>`:''}
           ${r.viewing_at?`<p class="viewing-request">意向看房时间：${esc(r.viewing_at.replace('T',' '))}（新西兰时间） · <span class="lead-viewing-state">${labels[r.lead_status]||'待联系'}</span></p>`:''}
           ${intentOf(r)==='callback'?`<p class="viewing-request">客户要求经纪人回电：${esc(r.phone||'未留电话')} · <span class="lead-viewing-state">${labels[r.lead_status]||'待联系'}</span></p>`:''}

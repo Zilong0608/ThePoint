@@ -120,13 +120,31 @@
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  /* ---------- 数据缓存 ---------- */
-  /* 板块列表:每次页面加载都取最新(不再用 sessionStorage 缓存,避免新板块被旧缓存挡住) */
+  /* ---------- 数据缓存 ----------
+     导航是 buildNav 画的，而它要等 /api/sections 和 /api/auth/me 两个请求回来。
+     在那之前，屏幕上显示的是 HTML 里写死的那套旧导航（「一点房产 / 一点专家」），
+     所以翻页时会看到一下闪。英文站更明显 —— 闪出来的是中文。
+
+     解法：结果存进 sessionStorage，下一页开场就能同步画出导航，同时后台重拉一次，
+     发现变了再重画。之前把缓存整个去掉是因为新板块会被旧缓存挡住——
+     重拉那一步解决的正是这个，所以不会回到老毛病。 */
+  const NAV_CACHE = 'tp_nav_cache';
+  function readNavCache() {
+    try {
+      const c = JSON.parse(sessionStorage.getItem(NAV_CACHE) || 'null');
+      return c && Array.isArray(c.sections) ? c : null;
+    } catch (e) { return null; }
+  }
+  function writeNavCache(secs, u) {
+    try { sessionStorage.setItem(NAV_CACHE, JSON.stringify({ sections: secs, user: u })); } catch (e) {}
+  }
+  /* 登录 / 登出 / 改过板块之后由调用方清掉，不等本次会话结束 */
+  function clearNavCache() { try { sessionStorage.removeItem(NAV_CACHE); } catch (e) {} }
+
   let _sections = null;
   async function sections() {
     if (_sections) return _sections;
     try {
-      sessionStorage.removeItem('tp_sections'); // 清理历史缓存
       const res = await fetch('/api/sections');
       _sections = await res.json();
     } catch (e) { _sections = _sections || []; }
@@ -152,8 +170,19 @@
 
   /* ---------- 导航重建 ---------- */
   async function buildNav() {
+    /* 先用上一页存下的结果立即画一次，把写死的旧导航换掉；
+       再拉最新的，不一样才重画。第一次进站没缓存，跟以前一样。 */
+    const cache = readNavCache();
+    if (cache) paintNav(cache.sections, cache.user);
     const secs = await sections();
     const u = await user();
+    writeNavCache(secs, u);
+    if (cache && JSON.stringify(cache.sections) === JSON.stringify(secs)
+      && JSON.stringify(cache.user || null) === JSON.stringify(u || null)) return;
+    paintNav(secs, u);
+  }
+
+  function paintNav(secs, u) {
     const here = location.pathname.split('/').pop() || 'index.html';
     const curSlug = new URLSearchParams(location.search).get('s');
 
@@ -267,7 +296,7 @@
 
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
 
-  window.TP = { get lang() { return lang; }, t, L, sections, user, esc, setLang, sectionUrl, sname };
+  window.TP = { get lang() { return lang; }, t, L, sections, user, esc, setLang, sectionUrl, sname, clearNavCache };
 
   /* 全站二维码(订阅杂志 / 公众号):后台「站点与邮件通知」里传,每一页的页脚都显示。
      没配就什么都不画,所以空着也不会多出一块空白。 */

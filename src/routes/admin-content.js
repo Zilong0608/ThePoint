@@ -19,8 +19,8 @@ const TABLES = {
     required: ['title']
   },
   partners: {
-    fields: ['name', 'category', 'logo', 'url', 'qrcode', 'sort_order', 'visible'],
-    nums: ['sort_order', 'visible'],
+    fields: ['name', 'category', 'tagline', 'tagline_en', 'description', 'description_en', 'phone', 'email', 'logo', 'url', 'qrcode', 'featured', 'sort_order', 'visible'],
+    nums: ['featured', 'sort_order', 'visible'],
     required: ['name']
   },
   services: {
