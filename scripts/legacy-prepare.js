@@ -14,8 +14,10 @@
  *   public/media/lg-*.jpg         配图(取 WordPress 的 large 尺寸,约 1024px)
  *   data/legacy/REVIEW.md         需要人工核对的清单(机器抠出来的数据不能当真话用)
  *
- * 老库的 ACF 字段(价格 / 卧室 / 浴室 / 相册)公开接口不给,所以这里只能从标题和正文里推。
- * 推的规则刻意保守:拿不准就留空,不瞎猜 —— 地产数据写错比留空糟得多。
+ * ACF 字段(卧室 / 浴室 / 车位 / 土地面积 / 价格)公开接口不给,但老站的页面模板把它们渲染出来了。
+ * 先跑 scripts/legacy-pages.js 把页面扣下来,这里就能用原始值,不用从标题里猜。
+ * 没跑过那一步也能用:自动退回从标题 / 正文里推,规则刻意保守 ——
+ * 拿不准就留空,不瞎猜,地产数据写错比留空糟得多。
  */
 
 const fs = require('node:fs');
@@ -100,6 +102,27 @@ function extractLand(title) {
   return '';
 }
 
+/* ---------------- 页面上的原始字段 ---------------- */
+/* notice_area 里是 ACF 原值，比从标题里抠准得多，所以优先用它。
+   浴室有 3.5 / 4.5 这种写法(三个卫浴 + 一个客用盥洗)，是真实的，不取整。 */
+const specNum = v => { const n = Number(String(v || '').replace(/[^\d.]/g, '')); return Number.isFinite(n) && n > 0 ? n : null; };
+/* 土地面积：去掉多余空格，Ha 统一写成 ha。数值不动。 */
+const specLand = v => oneLine(v).replace(/\s*(Ha|HA)\s*$/, 'ha').replace(/\s*(㎡|m2|M2)\s*$/, '㎡');
+
+/* price_area 里的原文。大多数是空的 —— 老站自己就没公开过价格，
+   不是我们读不到。有值的绝大部分写的是「议价」，只有十几套是真数字。 */
+function parsePrice(raw) {
+  const text = oneLine(raw);
+  if (!text) return { label: '', value: null };
+  const m = text.match(/\$\s?([\d,]+(?:\.\d+)?)/);
+  if (!m) return { label: text.slice(0, 60), value: null };   /* 议价 / 拍卖 / 截标 / 投标 */
+  const value = Math.round(Number(m[1].replace(/,/g, '')));
+  if (!Number.isFinite(value) || value <= 0) return { label: text.slice(0, 60), value: null };
+  /* 「$2700000 以上」这种后缀要留着，它改变了价格的含义 */
+  const suffix = oneLine(text.slice(text.indexOf(m[0]) + m[0].length));
+  return { label: `NZ$${value.toLocaleString('en-NZ')}${suffix ? ' ' + suffix : ''}`, value };
+}
+
 /* ---------------- 房源类型 ---------------- */
 function guessType(title) {
   if (/公寓|apartment|unit\b/i.test(title)) return '公寓 / Apartment';
@@ -131,6 +154,17 @@ const cleanPhone = s => oneLine(String(s).replace(/[()]/g, ' ')).replace(/\s*-\s
 
 /* ================= 开始整理 ================= */
 fs.mkdirSync(OUT, { recursive: true });
+
+/* 页面上扣下来的 ACF 字段与相册(scripts/legacy-pages.js 的产物)。没有就空着走。 */
+const pageData = (() => {
+  const f = path.join(SRC, 'property-pages.json');
+  if (!fs.existsSync(f)) {
+    console.log('没找到 property-pages.json —— 卧室 / 浴室 / 价格将回退到从标题里推。');
+    console.log('先跑 node scripts/legacy-pages.js 可以拿到原始值。\n');
+    return {};
+  }
+  return JSON.parse(fs.readFileSync(f, 'utf8'));
+})();
 
 const rawProps = read('properties.json');
 const rawAgents = read('agents.json');
@@ -221,6 +255,10 @@ const properties = rawProps.map(r => {
   const suburbIds = r.ms_propertyarea || [];
   const suburb = suburbIds.length ? normalizeSuburb(areaById.get(suburbIds[0]) || '') : '';
   const searchable = title + ' ｜ ' + body;
+  /* 页面上有原始字段就用原始的，没有才退回去推 */
+  const page = pageData[r.id] || {};
+  const spec = page.specs || {};
+  const price = parsePrice(page.price);
   return {
     legacy_id: r.id,
     title,
@@ -228,12 +266,16 @@ const properties = rawProps.map(r => {
     suburb,
     type: guessType(title),
     status: sold ? '已售' : '在售',
-    beds: unique(title, BEDS_RX, 12) ?? unique(body, BEDS_RX, 12),
-    baths: unique(searchable, BATHS_RX, 9),
-    garages: unique(searchable, GARAGE_RX, 5),
-    land_area: extractLand(title),
+    beds: specNum(spec.bedroom ?? spec.bedrooms) ?? unique(title, BEDS_RX, 12) ?? unique(body, BEDS_RX, 12),
+    baths: specNum(spec.bathrooms ?? spec.bathroom) ?? unique(searchable, BATHS_RX, 9),
+    garages: specNum(spec['car-parks'] ?? spec.carparks) ?? unique(searchable, GARAGE_RX, 5),
+    land_area: (spec['land-area'] ? specLand(spec['land-area']) : '') || extractLand(title),
+    price_label: price.label,
+    price_value: price.value,
     description,
     image: imageFor(r.featured_media),
+    /* 相册先只记数量：图要进仓库，全拿下来是两三百 MB，得单独决策 */
+    gallery_count: (page.gallery || []).length,
     agent: propertyAgent.get(r.id) || '',
     published_at: r.date ? r.date.slice(0, 10) : '',
     source_url: r.link || ''
@@ -310,6 +352,10 @@ for f in sorted(glob.glob(os.path.join(media, 'lg-*'))):
     except Exception as e:
         print('  跳过(打不开) %s: %s' % (os.path.basename(f), e)); continue
     before = os.path.getsize(f)
+    # 已经是 JPEG 且不超过 1200px 的,说明上一次已经转过了 —— 再编码一遍只会掉画质、
+    # 还让 git 把一百多张图全标成「改过」。直接跳过,这一步才是幂等的。
+    if ext.lower() in ('.jpg', '.jpeg') and im.width <= 1200:
+        im.close(); total += before; continue
     if im.mode in ('RGBA', 'LA', 'P'):
         im = im.convert('RGBA')
         flat = Image.new('RGB', im.size, (255, 255, 255))
@@ -368,9 +414,13 @@ function reviewList() {
     `- 没有土地面积:${properties.filter(p => !p.land_area).length} 套`,
     `- 用 MARS 占位图(没有实拍):${properties.filter(p => /placeholder/.test(p.image)).length} 套`,
     '',
-    '价格全部留空(显示「价格待询」)—— 老库的价格字段在 ACF 里,公开接口不给。',
+    '## 三、价格',
     '',
-    '## 三、经纪人联系方式',
+    `老站页面上就有一个价格栏，但 ${properties.filter(p => !p.price_label).length} 套是空的 —— **这不是我们读不到，是老站自己就没填**。`,
+    `有内容的 ${properties.filter(p => p.price_label).length} 套里，真正写了金额的只有 ${properties.filter(p => p.price_value != null).length} 套，`,
+    '其余写的是「议价」「拍卖」「截标」。拿到老库的 .sql 也改变不了这一点。',
+    '',
+    '## 四、经纪人联系方式',
     '',
     '电话和邮箱是从房源正文开头的「MARS地产独家房源代理中介」那段里反查出来的。',
     '',
@@ -383,6 +433,11 @@ function reviewList() {
 }
 
 (async () => {
+  /* 同名合并掉的那位经纪人,他的照片就没人引用了 —— 别下回来占地方 */
+  const used = new Set([...agentList.map(a => a.photo), ...properties.map(p => p.image), ...news.map(n => n.image)]
+    .filter(Boolean).map(p => p.replace(/^media\//, '').replace(/\.[^.]+$/, '')));
+  for (const name of [...wanted.keys()]) if (!used.has(name)) wanted.delete(name);
+
   const img = await download();
   const small = shrink();
 
@@ -397,7 +452,9 @@ function reviewList() {
   console.log(`  经纪人      ${agentList.length} 位(原始 ${rawAgents.length} 条,同名合并掉 ${rawAgents.length - agentList.length} 条)`);
   console.log(`              有电话 ${agentList.filter(a => a.phone).length} / 有邮箱 ${agentList.filter(a => a.email).length} / 有简介 ${agentList.filter(a => a.bio).length}`);
   console.log(`  房源        ${properties.length} 套 —— 已售 ${sold},在售 ${properties.length - sold}`);
-  console.log(`              有地址 ${properties.filter(p => p.address).length} / 有地区 ${properties.filter(p => p.suburb).length} / 有卧室数 ${properties.filter(p => p.beds != null).length} / 有土地面积 ${properties.filter(p => p.land_area).length}`);
+  console.log(`              有地址 ${properties.filter(p => p.address).length} / 有地区 ${properties.filter(p => p.suburb).length} / 有卧室数 ${properties.filter(p => p.beds != null).length} / 有浴室数 ${properties.filter(p => p.baths != null).length}`);
+  console.log(`              有车位 ${properties.filter(p => p.garages != null).length} / 有土地面积 ${properties.filter(p => p.land_area).length} / 有价格标签 ${properties.filter(p => p.price_label).length}(其中真金额 ${properties.filter(p => p.price_value != null).length})`);
+  console.log(`              老站相册共 ${properties.reduce((n, p) => n + p.gallery_count, 0)} 张(暂未下载，图进仓库体积大)`);
   console.log(`  资讯        ${news.length} 条(最近的)`);
   console.log(`  配图        ${wanted.size} 个文件 → public/media/,新下载 ${img.got},已存在 ${img.skipped},失败 ${img.failed}`);
   console.log(`              转 JPEG / 压到 1200px:处理 ${small.converted} 张,整批共 ${(small.bytes / 1048576).toFixed(1)} MB`);

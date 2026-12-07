@@ -79,10 +79,10 @@ module.exports = function importLegacyContent(db) {
       ? (db.prepare('SELECT id FROM agents WHERE name=? ORDER BY id LIMIT 1').get(name) || {}).id || null
       : null;
     const insert = db.prepare(`INSERT INTO properties
-      (title,address,suburb,city,type,status,listing_kind,rent_period,price_label,
+      (title,address,suburb,city,type,status,listing_kind,rent_period,price_label,price_value,
        beds,baths,garages,land_area,description,images,floorplans,agent_id,featured,
        legacy_id,created_at,updated_at)
-      VALUES (?,?,?,'Auckland',?,?,'sale','week','价格待询',
+      VALUES (?,?,?,'Auckland',?,?,'sale','week',?,?,
        ?,?,?,?,?,?,'[]',?,0,?,?,?)`);
     /* 老的先写:这样「最新上架」按 id 倒排时,最近的房源在最前面 */
     const ordered = properties.slice().reverse();
@@ -93,7 +93,10 @@ module.exports = function importLegacyContent(db) {
       if (key && taken.has(key)) { skipped++; continue; }
       if (key) taken.add(key);
       const stamp = p.published_at ? `${p.published_at} 00:00:00` : null;
+      /* 老站大多没填价格,那一栏空着 —— 前台会显示「价格待询」。
+         写了的基本是「议价」「拍卖」,只有十几套是真金额。 */
       insert.run(p.title, p.address, p.suburb, p.type, p.status,
+        p.price_label || '价格待询', p.price_value ?? null,
         p.beds, p.baths, p.garages, p.land_area, p.description,
         JSON.stringify(p.image ? [p.image] : []), agentId(p.agent),
         p.legacy_id, stamp, stamp);
