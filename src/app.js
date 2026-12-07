@@ -1775,7 +1775,7 @@ app.get('/sitemap.xml', (req, res) => {
   const urls = [];
   const add = (loc, priority) => urls.push(`<url><loc>${base}/${loc}</loc><priority>${priority}</priority></url>`);
   add('', '1.0');
-  ['properties.html', 'council.html', 'experts.html', 'news.html', 'partners.html', 'services.html', 'join.html'].forEach(p => add(p, '0.8'));
+  ['properties.html', 'council.html', 'directory.html', 'experts.html', 'news.html', 'partners.html', 'services.html', 'join.html'].forEach(p => add(p, '0.8'));
   ['study','immigration'].forEach(t => add('enquiry.html?topic=' + t, '0.7'));
   db.prepare('SELECT slug FROM sections WHERE visible=1').all().forEach(s =>
     add(s.slug === 'property' ? 'properties.html' : `section.html?s=${s.slug}`, '0.8'));
@@ -1795,7 +1795,7 @@ app.get('/robots.txt', (req, res) => {
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const publicFiles = new Set(['/', '/index.html', '/404.html', '/account.html', '/article.html', '/disclaimer.html',
-    '/enquiry.html', '/expert.html', '/experts.html', '/investors.html', '/join.html', '/me.html', '/news.html', '/partners.html', '/post.html',
+    '/directory.html', '/enquiry.html', '/expert.html', '/experts.html', '/investors.html', '/join.html', '/me.html', '/news.html', '/partners.html', '/post.html',
     '/council.html', '/assets/js/council.js', '/assets/js/council-content.js', '/assets/css/council.css', '/privacy.html', '/properties.html', '/property.html', '/reset.html', '/search.html', '/section.html',
     '/services.html', '/vendor.html', '/assets/js/app.js', '/assets/js/content.js', '/assets/js/i18n.js', '/assets/js/script.js', '/assets/css/styles.css', '/assets/js/property-map.js', '/assets/css/property-map.css',
     '/vendor/leaflet/leaflet.js', '/vendor/leaflet/leaflet.css',

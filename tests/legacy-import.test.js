@@ -260,3 +260,20 @@ test('在售房源的英文描述齐了',()=>{
     }
   }finally{db.close();}
 });
+
+test('静态页面里不再写死整套旧导航',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const dir=path.join(__dirname,'..','public');
+  /* buildNav 会把 .nav 和 .mobile-nav 整个重写。HTML 里留一套旧导航,
+     只会在脚本跑起来之前闪一下错的东西出来 —— 英文站闪的还是中文。
+     所以静态骨架里只允许留「首页」这一条。 */
+  for(const file of fs.readdirSync(dir).filter(f=>f.endsWith('.html'))){
+    const html=fs.readFileSync(path.join(dir,file),'utf8');
+    const nav=html.match(/<nav class="nav">([\s\S]*?)<\/nav>/);
+    if(!nav)continue;
+    const links=(nav[1].match(/<a\b/g)||[]).length;
+    assert.ok(links<=1,`${file} 的静态导航里有 ${links} 个链接,应该只留「首页」`);
+    assert.doesNotMatch(nav[1],/一点专家|一点房产|一点资讯|一点伙伴|一点服务/,`${file} 还写死着旧导航`);
+  }
+});

@@ -829,6 +829,133 @@
     load();
   }
 
+  /* ---------- 一点名录 ----------
+     专家 / 合作机构 / 工种服务原来是三个页面、三套卡片、三个顶级入口，
+     但对用户来说是同一件事：找一个靠谱的人或机构。底层三张表不动（改动太大），
+     前台合成一个入口 —— 以后再加一类人，也是往这里加一条，不是再开一个页面。 */
+  const DIRECTORY_KINDS = [
+    { key: 'agent',   zh: '地产专家', en: 'Experts' },
+    { key: 'partner', zh: '合作机构', en: 'Partners' },
+    { key: 'service', zh: '工种服务', en: 'Trades' }
+  ];
+  async function pageDirectory() {
+    const en = TP.lang === 'en';
+    const grid = $('#dir-grid'), kindTabs = $('#dir-kinds'), catTabs = $('#dir-cats'),
+      countEl = $('#dir-count'), search = $('#dir-q');
+    let kind = DIRECTORY_KINDS.some(k => k.key === param('kind')) ? param('kind') : '';
+    let cat = param('c') || '';
+    let q = '';
+
+    if (en) {
+      document.title = 'Directory · THE POINT';
+      $('#dir-title').textContent = 'The Directory';
+      $('#dir-lead').textContent = 'Property experts, partner organisations and trades — one place to find people you can rely on.';
+      search.placeholder = 'Search by name or keyword';
+    }
+
+    /* 三个接口并行拉，归一成同一种卡片所需的形状 */
+    const [agents, partners, services] = await Promise.all([
+      api('/api/agents').catch(() => []),
+      api('/api/partners').catch(() => ({ items: [] })),
+      api('/api/services').catch(() => ({ items: [] }))
+    ]);
+    const rows = [
+      ...(agents || []).map(a => ({
+        kind: 'agent', id: a.id, name: a.name, category: agentCat(a.category),
+        blurb: TP.L(a, 'bio'), logo: a.photo, round: true,
+        phone: a.phone, email: a.email, qrcode: a.qrcode, href: `expert.html?id=${a.id}`
+      })),
+      ...((partners && partners.items) || []).map(p => ({
+        kind: 'partner', id: p.id, name: p.name, category: p.category,
+        blurb: TP.L(p, 'tagline') || TP.L(p, 'description'), logo: p.logo,
+        phone: p.phone, email: p.email, qrcode: p.qrcode, url: p.url, featured: p.featured
+      })),
+      ...((services && services.items) || []).map(v => ({
+        kind: 'service', id: v.id, name: v.name, category: v.category,
+        blurb: TP.L(v, 'tagline') || TP.L(v, 'description'), logo: v.logo,
+        phone: v.phone, email: v.email, qrcode: v.qrcode, url: v.website, featured: v.featured
+      }))
+    ];
+
+    const kindLabel = k => { const d = DIRECTORY_KINDS.find(x => x.key === k); return d ? (en ? d.en : d.zh) : (en ? 'All' : '全部'); };
+    const countOf = k => (k ? rows.filter(r => r.kind === k) : rows).length;
+    kindTabs.innerHTML = [''].concat(DIRECTORY_KINDS.map(k => k.key)).map(k =>
+      `<button type="button" role="tab" data-kind="${k}"${k === kind ? ' class="on" aria-selected="true"' : ' aria-selected="false"'}>${esc(kindLabel(k))}<b>${countOf(k)}</b></button>`).join('');
+
+    function paintCats() {
+      const pool = kind ? rows.filter(r => r.kind === kind) : rows;
+      const cats = [...new Set(pool.map(r => r.category).filter(Boolean))];
+      if (cat && !cats.includes(cat)) cat = '';
+      catTabs.innerHTML = cats.length
+        ? `<button class="svc-tab${cat ? '' : ' on'}" data-cat="">${en ? 'All areas' : '全部领域'}</button>` +
+          cats.map(c => `<button class="svc-tab${c === cat ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')
+        : '';
+    }
+
+    function paint() {
+      const keyword = q.trim().toLowerCase();
+      const list = rows.filter(r =>
+        (!kind || r.kind === kind) && (!cat || r.category === cat) &&
+        (!keyword || `${r.name} ${r.category} ${r.blurb || ''}`.toLowerCase().includes(keyword)));
+      countEl.innerHTML = en ? `<b>${list.length}</b> listed` : `共 <b>${list.length}</b> 条`;
+      grid.innerHTML = list.length ? list.map((r, i) => {
+        const site = safeHttp(r.url);
+        const logo = r.logo
+          ? `<div class="pt-logo${r.round ? ' pt-logo--round' : ''}" style="background-image:url('${esc(r.logo)}')"></div>`
+          : `<div class="pt-logo pt-logo--empty">${esc(r.name.slice(0, 1))}</div>`;
+        const head = r.href
+          ? `<a href="${esc(r.href)}"><h3>${esc(r.name)}</h3></a>`
+          : `<h3>${esc(r.name)}</h3>`;
+        return `<article class="pt-card${r.featured ? ' featured' : ''} reveal in d${i % 3}">
+          ${r.featured ? `<span class="svc-star">${en ? 'Featured' : '重点推荐'}</span>` : ''}
+          ${logo}
+          <div class="pt-body">
+            <span class="cat">${esc(kindLabel(r.kind))}${r.category ? ' · ' + esc(r.category) : ''}</span>
+            ${head}
+            ${r.blurb ? `<p class="pt-blurb">${esc(String(r.blurb).slice(0, 160))}${String(r.blurb).length > 160 ? '…' : ''}</p>` : ''}
+            <div class="svc-contacts">
+              ${r.phone ? `<a href="tel:${esc(String(r.phone).replace(/\s/g, ''))}">☎ ${esc(r.phone)}</a>` : ''}
+              ${r.email ? `<a href="mailto:${esc(r.email)}">✉ ${esc(r.email)}</a>` : ''}
+              ${site ? `<a href="${esc(site)}" target="_blank" rel="noopener noreferrer">${en ? 'Website' : '官网'} →</a>` : ''}
+              ${r.href ? `<a href="${esc(r.href)}">${en ? 'Profile' : '查看主页'} →</a>` : ''}
+            </div>
+            ${qrHTML(r.qrcode, en ? `Scan · ${r.name}` : `扫码 · ${r.name}`)}
+          </div>
+        </article>`;
+      }).join('') : `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:60px 0">${en ? 'Nothing matches yet.' : '暂无符合条件的条目'}</p>`;
+      reveal(grid);
+      const qs = new URLSearchParams();
+      if (kind) qs.set('kind', kind);
+      if (cat) qs.set('c', cat);
+      history.replaceState(null, '', 'directory.html' + (qs.toString() ? '?' + qs : ''));
+    }
+
+    kindTabs.addEventListener('click', e => {
+      const b = e.target.closest('[data-kind]');
+      if (!b) return;
+      kind = b.dataset.kind;
+      $$('button', kindTabs).forEach(x => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-selected', String(x === b));
+      });
+      paintCats(); paint();
+    });
+    catTabs.addEventListener('click', e => {
+      const b = e.target.closest('.svc-tab');
+      if (!b) return;
+      cat = b.dataset.cat;
+      $$('.svc-tab', catTabs).forEach(x => x.classList.toggle('on', x === b));
+      paint();
+    });
+    let timer;
+    search.addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { q = search.value; paint(); }, 200);
+    });
+
+    paintCats(); paint();
+  }
+
   /* ---------- 专项咨询窗口 ----------
      一个页面装多个窗口，用 ?topic= 分。以后再开新的（贷款、美容、什么都行），
      在这里加一条配置就行 —— 不用新建页面，更不用往顶部导航再塞一个入口。 */
@@ -2266,6 +2393,7 @@
     expert: pageExpert,
     news: pageNews,
     article: pageArticle,
+    directory: pageDirectory,
     enquiry: pageEnquiry,
     partners: pagePartners,
     services: pageServices,

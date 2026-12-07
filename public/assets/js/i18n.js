@@ -54,6 +54,11 @@
     experts: ['一点专家', 'Experts'],
     /* 顶部导航用短名,与「置业 / 顾问 / 教育」同一套说法;页脚仍是「一点专家」 */
     expertsNav: ['专家', 'Experts'],
+    /* 顶部导航收成两组下拉之后新增的几个词 */
+    directory: ['名录', 'Directory'],
+    directoryAll: ['全部名录', 'Browse all'],
+    servicesNav: ['工种服务', 'Trades'],
+    sectionsNav: ['板块', 'Sections'],
     journal: ['一点资讯', 'Journal'],
     partners: ['一点伙伴', 'Partners'],
     services: ['一点服务', 'Services'],
@@ -186,21 +191,43 @@
     const here = location.pathname.split('/').pop() || 'index.html';
     const curSlug = new URLSearchParams(location.search).get('s');
 
+    /* 顶部导航只留六个文字入口。之前把十个板块全摄平铺，手机上已经溢出，
+       以后再加板块更放不下。分两组收起来：
+         名录 —— 找人找机构（专家 / 合作机构 / 工种服务）
+         板块 —— 按题目看内容（顾问 / 教育 / 生活……）
+       首页的九域格子不动 —— 那是给第一次来的人看的地图，导航是给回头客用的捷径。 */
+    const DIRECT = ['property', 'news'];                 /* 直接放顶层的板块 */
+    const inSection = slug => here === 'section.html' && curSlug === slug;
+    const sectionOn = s => (s.slug === 'property' && here === 'properties.html')
+      || (s.slug === 'news' && here === 'news.html') || inSection(s.slug);
+    const onDirectory = ['experts.html', 'expert.html', 'partners.html', 'services.html', 'directory.html'].includes(here)
+      || inSection('trades');
+    const dropdown = (id, label, links, active) => `<div class="nav-group${active ? ' active' : ''}">
+      <button type="button" class="nav-group-btn" aria-expanded="false" aria-controls="${id}">${esc(label)}<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+      <div class="nav-menu" id="${id}" role="menu" hidden>${links}</div></div>`;
+
     const nav = document.querySelector('.site-header .nav');
     if (nav) {
       const items = [];
       items.push(`<a ${here === 'index.html' ? 'class="active"' : ''} href="index.html">${t('home')}</a>`);
-      secs.forEach(s => {
-        const url = sectionUrl(s);
-        const on = (s.slug === 'property' && here === 'properties.html') || (s.slug === 'news' && here === 'news.html') || (here === 'section.html' && curSlug === s.slug);
-        items.push(`<a ${on ? 'class="active"' : ''} href="${url}">${esc(sname(s))}</a>`);
-        /* 专家页不是板块,所以不在 secs 里,但它是 MARS 最核心的入口。
-           这里挂在「置业」后面 —— 否则 buildNav 覆写导航时它只剩页脚一个入口。 */
-        if (s.slug === 'property') {
-          const onEx = here === 'experts.html' || here === 'expert.html';
-          items.push(`<a ${onEx ? 'class="active"' : ''} href="experts.html">${t('expertsNav')}</a>`);
-        }
-      });
+      const bySlug = Object.fromEntries(secs.map(s => [s.slug, s]));
+      /* 置业是 MARS 的主业，单独留在顶层 */
+      if (bySlug.property) items.push(`<a ${sectionOn(bySlug.property) ? 'class="active"' : ''} href="${sectionUrl(bySlug.property)}">${esc(sname(bySlug.property))}</a>`);
+      /* 名录：三个「找人」的入口原来各占一个顶级位置，其实是同一件事 */
+      const dirLinks = [
+        `<a href="directory.html" role="menuitem"><b>${t('directoryAll')}</b></a>`,
+        `<a href="directory.html?kind=agent" role="menuitem">${t('expertsNav')}</a>`,
+        `<a href="directory.html?kind=partner" role="menuitem">${t('partners')}</a>`,
+        `<a href="directory.html?kind=service" role="menuitem">${t('servicesNav')}</a>`
+      ].join('');
+      items.push(dropdown('nav-directory', t('directory'), dirLinks, onDirectory));
+      /* 其余板块收进一个下拉 */
+      const rest = secs.filter(s => !DIRECT.includes(s.slug) && s.slug !== 'trades');
+      if (rest.length) {
+        const links = rest.map(s => `<a ${inSection(s.slug) ? 'class="active"' : ''} href="${sectionUrl(s)}" role="menuitem">${esc(sname(s))}</a>`).join('');
+        items.push(dropdown('nav-sections', t('sectionsNav'), links, rest.some(inSectionActive => inSection(inSectionActive.slug))));
+      }
+      if (bySlug.news) items.push(`<a ${sectionOn(bySlug.news) ? 'class="active"' : ''} href="${sectionUrl(bySlug.news)}">${esc(sname(bySlug.news))}</a>`);
       items.push(`<a ${here==='council.html'?'class="active"':''} href="council.html">${t('council')}</a>`);
       items.push(u
         ? `<a class="btn btn--ghost nav-cta" href="me.html">${t('me')}</a>`
@@ -221,11 +248,17 @@
     const drawer = document.querySelector('.mobile-nav');
     if (drawer) {
       const close = `<button class="close" aria-label="${t('close')}">&times;</button>`;
+      /* 抽屉里平铺，不做下拉 —— 抽屉本来就能滚，多一层点击反而麻烦。 */
       const items = [`<a href="index.html">${t('home')}</a>`];
-      secs.forEach(s => {
-        items.push(`<a href="${sectionUrl(s)}">${esc(sname(s))}</a>`);
-        if (s.slug === 'property') items.push(`<a href="experts.html">${t('experts')}</a>`);
-      });
+      const bySlugM = Object.fromEntries(secs.map(s => [s.slug, s]));
+      if (bySlugM.property) items.push(`<a href="${sectionUrl(bySlugM.property)}">${esc(sname(bySlugM.property))}</a>`);
+      items.push(`<a class="drawer-head" href="directory.html">${t('directory')}</a>`);
+      items.push(`<a class="drawer-sub" href="directory.html?kind=agent">${t('expertsNav')}</a>`);
+      items.push(`<a class="drawer-sub" href="directory.html?kind=partner">${t('partners')}</a>`);
+      items.push(`<a class="drawer-sub" href="directory.html?kind=service">${t('servicesNav')}</a>`);
+      secs.filter(s => !['property', 'news', 'trades'].includes(s.slug))
+        .forEach(s => items.push(`<a href="${sectionUrl(s)}">${esc(sname(s))}</a>`));
+      if (bySlugM.news) items.push(`<a href="${sectionUrl(bySlugM.news)}">${esc(sname(bySlugM.news))}</a>`);
       items.push(`<a href="council.html">${t('council')}</a>`);
       items.push(`<a href="search.html">${t('search')}</a>`);
       items.push(u ? `<a href="me.html">${t('me')}${u.unread_notifications ? ` <i class="ndot" style="position:static;display:inline-flex">${u.unread_notifications}</i>` : ''}</a>` : `<a href="account.html">${t('login')}</a>`);
@@ -239,6 +272,45 @@
       }
       const lm = drawer.querySelector('#lang-toggle-m');
       if (lm) lm.addEventListener('click', e => { e.preventDefault(); setLang(lang === 'zh' ? 'en' : 'zh'); });
+    }
+
+    /* 下拉:桌面悬停即开,键盘/触屏点击切换。整页只绑一次,导航重画后靠事件委托继续生效。 */
+    if (!document.body.dataset.navGroupBound) {
+      document.body.dataset.navGroupBound = '1';
+      const closeAll = except => document.querySelectorAll('.nav-group').forEach(g => {
+        if (g === except) return;
+        g.classList.remove('open');
+        const b = g.querySelector('.nav-group-btn'), m = g.querySelector('.nav-menu');
+        if (b) b.setAttribute('aria-expanded', 'false');
+        if (m) m.hidden = true;
+      });
+      document.addEventListener('click', e => {
+        const btn = e.target.closest('.nav-group-btn');
+        if (!btn) { closeAll(null); return; }
+        e.preventDefault();
+        const group = btn.closest('.nav-group'), menu = group.querySelector('.nav-menu');
+        const willOpen = menu.hidden;
+        closeAll(group);
+        menu.hidden = !willOpen;
+        group.classList.toggle('open', willOpen);
+        btn.setAttribute('aria-expanded', String(willOpen));
+      });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(null); });
+      /* 悬停只在有鼠标的设备上生效,触屏设备 hover 会粘住 */
+      if (matchMedia('(hover:hover)').matches) {
+        document.addEventListener('mouseover', e => {
+          const group = e.target.closest('.nav-group');
+          if (!group) return;
+          closeAll(group);
+          const menu = group.querySelector('.nav-menu');
+          menu.hidden = false; group.classList.add('open');
+          group.querySelector('.nav-group-btn').setAttribute('aria-expanded', 'true');
+        });
+        document.addEventListener('mouseout', e => {
+          const group = e.target.closest('.nav-group');
+          if (group && !group.contains(e.relatedTarget)) closeAll(null);
+        });
+      }
     }
 
     const lt = document.getElementById('lang-toggle');
