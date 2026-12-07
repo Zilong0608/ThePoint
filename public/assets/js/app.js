@@ -640,17 +640,27 @@
   /* ---------- 专家列表 ---------- */
   async function pageExperts() {
     const grid = $('#agrid');
+    const en = TP.lang === 'en';
+    /* 横幅的标题和导语写死在 HTML 里，英文模式下要换掉，
+       否则英文站最上面还顶着「一点专家」。 */
+    if (en) {
+      document.title = 'Experts · THE POINT';
+      const h = $('.page-top--banner h1');
+      if (h) h.textContent = 'Our Experts';
+      const lead = $('.page-top--banner .lead-dim');
+      if (lead) lead.textContent = 'Property, finance and rentals — professional, considered and discreet, with you for every decision that matters.';
+    }
     const agents = await api('/api/agents');
     grid.innerHTML = agents.map((a, i) => `
       <article class="acard reveal in d${i % 3}" onclick="location.href='expert.html?id=${a.id}'" style="cursor:pointer">
         <div class="ahead"></div>
         <div class="avatar" style="background-image:url('${esc(a.photo || 'media/logo.svg')}')"></div>
         <div class="abody">
-          <span class="cat">${esc(a.category)}</span>
+          <span class="cat">${esc(agentCat(a.category))}</span>
           <h3>${esc(a.name)}</h3>
           ${a.email ? `<div class="arow">${ICON.mail}<a href="mailto:${esc(a.email)}" onclick="event.stopPropagation()">${esc(a.email)}</a></div>` : ''}
           ${a.phone ? `<div class="arow">${ICON.tel}<a href="tel:${esc(a.phone.replace(/\s/g, ''))}" onclick="event.stopPropagation()">${esc(a.phone)}</a></div>` : ''}
-          <span class="more" style="color:var(--accent-deep);font-size:14px;display:inline-block;margin-top:10px">查看主页 →</span>
+          <span class="more" style="color:var(--accent-deep);font-size:14px;display:inline-block;margin-top:10px">${en ? 'View profile' : '查看主页'} →</span>
         </div>
       </article>`).join('');
   }
@@ -675,7 +685,7 @@
       <div class="ex-head">
         <div class="avatar" style="background-image:url('${esc(a.photo || 'media/logo.svg')}')"></div>
         <div class="ex-meta">
-          <span class="cat">${esc(a.category)}</span>
+          <span class="cat">${esc(agentCat(a.category))}</span>
           <h1 class="section-title">${esc(a.name)}</h1>
           <div class="ex-contacts">
             ${a.email ? `<div class="arow">${ICON.mail}<a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div>` : ''}
@@ -712,17 +722,17 @@
         <div class="lgrid">${a.sold.map(propCard).join('')}</div>
       </div>` : ''}
       <div class="ex-section pd-enquiry" style="max-width:640px">
-        <h4>给 ${esc(a.name)} 留言</h4>
+        <h4>${TP.lang === 'en' ? `Message ${esc(a.name)}` : `给 ${esc(a.name)} 留言`}</h4>
         <form data-api="/api/enquiries" data-intent-button>
           <input type="hidden" name="type" value="agent">
           <input type="hidden" name="agent_id" value="${a.id}">
           ${intentSelect(['question','callback','info_pack'])}
           <input name="name" placeholder="${TP.lang==='en'?'Full name':'姓名（请填全名）'}" required minlength="2">
-          <input name="phone" placeholder="联系电话">
-          <input name="email" type="email" placeholder="邮箱">
+          <input name="phone" placeholder="${TP.lang==='en'?'Phone':'联系电话'}">
+          <input name="email" type="email" placeholder="${TP.lang==='en'?'Email':'邮箱'}">
           ${intentNoteEl}
-          <textarea name="message" rows="4" placeholder="想咨询些什么…" required></textarea>
-          <button class="btn btn--solid" type="submit">发送留言</button>
+          <textarea name="message" rows="4" placeholder="${TP.lang==='en'?'What would you like to ask?':'想咨询些什么…'}" required></textarea>
+          <button class="btn btn--solid" type="submit">${TP.lang==='en'?'Send message':'发送留言'}</button>
         </form>
       </div>`;
     bindForms(box);
@@ -833,6 +843,15 @@
   const typeLabel = ty => TP.t('status_' + ty);
   const statusTag = st => `<span class="stag stag--${st}">${TP.t(st)}</span>`;
   const wxLabel = () => TP.lang === 'en' ? 'WeChat' : '微信';
+  /* 专家的「领域」是后台自由填写的一列,没有对应的英文字段。
+     常见的几种给出译名,没收录的原样显示 —— 总比在英文站上出现中文好。 */
+  const AGENT_CATEGORY_EN = {
+    '地产': 'Real Estate', '金融': 'Finance', '租务': 'Property Management',
+    '法律': 'Legal', '移民': 'Immigration', '税务': 'Tax', '会计': 'Accounting',
+    '保险': 'Insurance', '贷款': 'Mortgage', '教育': 'Education',
+    '建筑': 'Construction', '装修': 'Renovation', '测量': 'Surveying', '规划': 'Planning'
+  };
+  const agentCat = c => TP.lang === 'en' ? (AGENT_CATEGORY_EN[String(c || '').trim()] || c || '') : (c || '');
   /* 价格标签双语:免费→Free 等 */
   function priceL(label) {
     if (!label) return '';

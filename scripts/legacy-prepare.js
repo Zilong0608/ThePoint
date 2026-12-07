@@ -333,24 +333,54 @@ const properties = rawProps.map(r => {
 properties.sort((a, b) => (a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0));
 
 /* ---------- 资讯:只搬最近的 N 条 ---------- */
+/* 老站在每篇文章里塞了四样不属于正文的东西：
+     行 0        内容来源于网络，一点编辑于…提示：新闻观点不代表本网立场。
+     行 1        一条房源广告（就是某套房的标题）
+     倒数第 2   又一条房源广告
+     倒数第 1   扫码阅览最新 MARS 杂志
+   搬过来之后这些只是噪音：广告指向老站的房源页，免责声明前台自己会拼。
+   广告行能精确认出来，因为它们就是房源标题，而 237 个标题我们都有。 */
+const AD_TITLES = new Set(properties.map(p => p.title.replace(/\s+/g, '')));
+const NOISE = [
+  /^内容来源于网络[\s\S]*?不代表本网立场[。.]?$/,
+  /^扫码阅览最新\s*MARS\s*杂志$/,
+  /^一点编辑于/
+];
+function cleanArticle(text) {
+  return String(text || '').split('\n')
+    .filter(line => {
+      const l = line.trim();
+      if (!l) return false;
+      if (NOISE.some(rx => rx.test(l))) return false;
+      /* 广告行：整行就是一个房源标题（含【已售】前缀的也算） */
+      const flat = l.replace(/\s+/g, '');
+      if (AD_TITLES.has(flat)) return false;
+      return !AD_TITLES.has(flat.replace(/^[\[【(（][^\]】)）]*[\]】)）]/, ''));
+    })
+    .join('\n\n');
+}
+
 const news = rawPosts
   .slice()
   .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
   .slice(0, NEWS_LIMIT)
   .map(p => {
-    const content = toText(p.content && p.content.rendered);
+    const content = cleanArticle(toText(p.content && p.content.rendered));
     const tr = translations.news[p.id] || {};
     return {
       legacy_id: p.id,
       title: oneLine(decode(p.title.rendered)),
-      excerpt: oneLine(toText(p.excerpt && p.excerpt.rendered)).slice(0, 200),
+      /* 摘要从清干净的正文重新取，否则列表页上开头两行还是广告 */
+      excerpt: oneLine(content).slice(0, 200),
       content,
       title_en: tr.title_en || '',
       excerpt_en: tr.excerpt_en || '',
       content_en: tr.content_en || '',
       image: imageFor(p.featured_media),
       published_at: p.date ? p.date.replace('T', ' ').slice(0, 19) : '',
-      source_note: '原载于 thepoint.co.nz',
+      /* 留空：前台只在 source_note 非空时才拼「… · 新闻观点不代表本网立场」那一行，
+         空着就两样都不显示。要加出处说明，姑姑在后台填就行。 */
+      source_note: '',
       source_url: p.link || ''
     };
   });

@@ -177,3 +177,30 @@ test('老站相册:封面走本地小图,相册走 R2,同一张照片不会出�
     assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE images LIKE '%placeholder%'").get().n,0);
   }finally{db.close();}
 });
+
+test('资讯搬过来要去掉老站塞的广告与样板话',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const rows=db.prepare("SELECT title,source_note,excerpt,content FROM news WHERE legacy_id IS NOT NULL").all();
+    assert.ok(rows.length>10,'资讯没进来');
+    /* 老站给每篇都塞了:开头的免责样板、首尾各一条房源广告、文末的杂志二维码。
+       前台会自己拼「新闻观点不代表本网立场」,source_note 留空这一行就不出现。 */
+    const titles=new Set(db.prepare("SELECT title FROM properties WHERE legacy_id IS NOT NULL").all()
+      .map(r=>r.title.replace(/\s+/g,'')));
+    for(const r of rows){
+      assert.equal(r.source_note,'',`${r.title.slice(0,16)} 还带着出处说明`);
+      for(const field of ['excerpt','content']){
+        assert.doesNotMatch(r[field],/内容来源于网络|不代表本网立场|扫码阅览/,`${r.title.slice(0,16)} 的 ${field} 还有样板话`);
+      }
+      for(const line of r.content.split('\n')){
+        const flat=line.trim().replace(/\s+/g,'');
+        if(flat)assert.ok(!titles.has(flat),`${r.title.slice(0,16)} 正文里还有房源广告:${line.slice(0,24)}`);
+      }
+      /* 清完不能把文章清空。阈值定在 30 字:【一点文化】那几首古诗本来就只有
+         五六十字,不是被清过头 —— 门槛抬高只会误报。 */
+      assert.ok(r.content.length>30,`${r.title.slice(0,16)} 正文被清光了`);
+      assert.ok(r.excerpt.length>20,`${r.title.slice(0,16)} 摘要被清光了`);
+    }
+  }finally{db.close();}
+});
