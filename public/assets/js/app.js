@@ -99,6 +99,65 @@
   function cardTitle(p) {
     return TP.lang === 'en' ? (p.title_en || p.suburb || p.title || '') : (p.title || p.suburb || '');
   }
+  /* ---------- 相册的三种尺寸 ----------
+     老站搬来的照片放在对象存储上,同一张图有三份:
+       <路径>         原图(档案副本,一张能到 7MB)
+       web/<路径>     1600px —— 主图和大图浏览
+       thumb/<路径>   480px  —— 缩略图条
+     缩略图条一次要显示几十张,直接用原图会让浏览器下载几十 MB 才画出
+     一排小方块,页面就是这么卡的。
+     只对对象存储上的地址做这个替换;后台自己上传的 uploads/ 图片原样返回。
+     取不到缩放版时 <img onerror> 会退回原图,所以这里猜错也不会裂图。 */
+  const PHOTO_HOST = /^https:\/\/[^/]*\.r2\.dev\//;
+  function photoSrc(url, size) {
+    const u = String(url || '');
+    if (!size || !PHOTO_HOST.test(u)) return u;
+    const m = u.match(PHOTO_HOST);
+    const rest = u.slice(m[0].length);
+    if (/^(?:thumb|web)\//.test(rest)) return u;          /* 已经是缩放版 */
+    return m[0] + size + '/' + rest.replace(/\.[^./]+$/, '') + '.jpg';
+  }
+  /* 缩略图条:横向滑动,不再整屏铺开 —— 四十多张平铺开来看着就乱。
+     用 <img loading="lazy"> 而不是 CSS 背景图,背景图没法懒加载。 */
+  function thumbStripHTML(images, en) {
+    if (images.length < 2) return '';
+    return `<div class="pd-strip">
+      <button type="button" class="pd-strip-nav" data-strip="-1" aria-label="${en ? 'Previous photos' : '上一组照片'}">‹</button>
+      <div class="pd-thumbs" id="pd-thumbs">${images.map((im, i) =>
+        `<button type="button" class="pd-thumb${i === 0 ? ' on' : ''}" data-src="${esc(im)}" aria-label="${en ? 'Photo' : '第'} ${i + 1}${en ? '' : ' 张'}"><img src="${esc(photoSrc(im, 'thumb'))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${esc(im)}'"></button>`).join('')}</div>
+      <button type="button" class="pd-strip-nav" data-strip="1" aria-label="${en ? 'More photos' : '下一组照片'}">›</button>
+    </div>`;
+  }
+  /* 换主图。必须走 <img> 而不是 CSS 背景图:背景图 404 是静默的,
+     缩放版缺一张,主图就直接白掉,而且没有任何地方能接住。
+     <img> 的 onerror 能退回原图,所以缩放版没传好也顶多是慢一点,不会空白。 */
+  function setMainPhoto(box, url) {
+    const img = $('#pd-main-img', box);
+    if (!img) return;
+    const full = String(url || '');
+    const small = photoSrc(full, 'web');
+    img.onerror = () => { img.onerror = null; if (img.src !== full) img.src = full; };
+    img.src = small || full;
+  }
+  /* 箭头翻页 + 到头了就把箭头灰掉 */
+  function bindThumbStrip(box) {
+    const strip = $('.pd-strip', box), rail = $('#pd-thumbs', box);
+    if (!strip || !rail) return;
+    const navs = $$('.pd-strip-nav', strip);
+    const sync = () => {
+      const max = rail.scrollWidth - rail.clientWidth;
+      strip.classList.toggle('scrollable', max > 2);
+      navs[0].disabled = rail.scrollLeft <= 2;
+      navs[1].disabled = rail.scrollLeft >= max - 2;
+    };
+    navs.forEach(b => b.addEventListener('click', () => {
+      rail.scrollBy({ left: Number(b.dataset.strip) * rail.clientWidth * 0.85, behavior: 'smooth' });
+    }));
+    rail.addEventListener('scroll', sync, { passive: true });
+    addEventListener('resize', sync);
+    sync();
+  }
+
   function propCard(p, i) {
     const status={ '已售': ['已售','Sold'], '已租':['已租','Let'], '在租':['出租','For rent'] }[p.status];
     const badge = status ? status[TP.lang==='en'?1:0] : (p.open_home ? 'Open Home' : (TP.lang==='en'?'For sale':'出售'));
@@ -450,9 +509,8 @@
     const agent = p.agent;
     box.innerHTML = `
       <div class="pd-gallery">
-        <button type="button" class="pd-main pd-zoom" id="pd-main" aria-label="${pen?'View larger photos':'查看大图'}" style="background-image:url('${esc(imgs[0])}')"><span>${pen?'View photos':'点击查看大图'}</span></button>
-        ${imgs.length > 1 ? `<div class="pd-thumbs">${imgs.map((im, i) =>
-          `<div class="pd-thumb${i === 0 ? ' on' : ''}" data-src="${esc(im)}" style="background-image:url('${esc(im)}')"></div>`).join('')}</div>` : ''}
+        <button type="button" class="pd-main pd-zoom" id="pd-main" aria-label="${pen?'View larger photos':'查看大图'}"><img id="pd-main-img" alt="" decoding="async"><span>${pen?'View photos':'点击查看大图'}</span></button>
+        ${thumbStripHTML(imgs, pen)}
       </div>
       <div class="pd-layout">
         <div class="pd-info">${favoriteButton(p.id)}
@@ -504,10 +562,13 @@
     let currentPhoto=0;
     $$('.pd-thumb', box).forEach((t,i) => t.addEventListener('click', () => {
       currentPhoto=i;
-      $('#pd-main').style.backgroundImage = `url('${t.dataset.src}')`;
+      setMainPhoto(box, t.dataset.src);
       $$('.pd-thumb', box).forEach(x => x.classList.remove('on'));
       t.classList.add('on');
+      t.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'nearest' });
     }));
+    setMainPhoto(box, imgs[0]);
+    bindThumbStrip(box);
     const allPhotos=imgs.concat(p.floorplans || []);
     $('#pd-main').addEventListener('click',()=>openPropertyPhotos(allPhotos,currentPhoto,TP.L(p,'title')));
     $$('[data-floorplan]',box).forEach(b=>b.addEventListener('click',()=>openPropertyPhotos(allPhotos,imgs.length+Number(b.dataset.floorplan),TP.L(p,'title'))));
@@ -519,7 +580,10 @@
     const previous=document.activeElement,dialog=document.createElement('dialog');dialog.className='property-lightbox';
     const en=TP.lang==='en';dialog.setAttribute('aria-label',en?'Property photos':'房源图片');
     dialog.innerHTML=`<div class="photo-viewer"><header><span>${esc(title)}</span><button type="button" data-close aria-label="${en?'Close':'关闭'}">×</button></header><div class="photo-stage"><button type="button" data-prev aria-label="${en?'Previous photo':'上一张'}">‹</button><img alt=""><button type="button" data-next aria-label="${en?'Next photo':'下一张'}">›</button></div><p data-counter role="status"></p></div>`;
-    function show(){index=(index+images.length)%images.length;const img=$('img',dialog);img.src=images[index];img.alt=title+' · '+(index+1);$('[data-counter]',dialog).textContent=`${index+1} / ${images.length}`;}
+    /* 翻页要跟手:走 1600px 的缩放版(原图有 7.8MB 的,每翻一张等几秒),
+       顺手把前后各一张预加载好,左右点下去就不用再等。 */
+    const preload=i=>{if(images.length<2)return;const u=photoSrc(images[(i+images.length)%images.length],'web');if(u)new Image().src=u;};
+    function show(){index=(index+images.length)%images.length;const img=$('img',dialog);img.src=photoSrc(images[index],'web');img.alt=title+' · '+(index+1);$('[data-counter]',dialog).textContent=`${index+1} / ${images.length}`;preload(index+1);preload(index-1);}
     $('[data-close]',dialog).onclick=()=>dialog.close();$('[data-prev]',dialog).onclick=()=>{index--;show();};$('[data-next]',dialog).onclick=()=>{index++;show();};
     dialog.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();index--;show();}if(e.key==='ArrowRight'){e.preventDefault();index++;show();}});
     dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close();});
@@ -1075,9 +1139,8 @@
     ].filter(Boolean).join('');
     box.innerHTML = `
       ${imgs.length ? `<div class="pd-gallery">
-        <div class="pd-main" id="pd-main" style="background-image:url('${esc(imgs[0])}')"></div>
-        ${imgs.length > 1 ? `<div class="pd-thumbs">${imgs.map((im, i) =>
-          `<div class="pd-thumb${i === 0 ? ' on' : ''}" data-src="${esc(im)}" style="background-image:url('${esc(im)}')"></div>`).join('')}</div>` : ''}
+        <div class="pd-main" id="pd-main"><img id="pd-main-img" alt="" decoding="async"></div>
+        ${thumbStripHTML(imgs, TP.lang === 'en')}
       </div>` : ''}
       <div class="pd-layout">
         <div class="pd-info">
@@ -1105,10 +1168,13 @@
         </aside>
       </div>`;
     $$('.pd-thumb', box).forEach(t => t.addEventListener('click', () => {
-      $('#pd-main').style.backgroundImage = `url('${t.dataset.src}')`;
+      setMainPhoto(box, t.dataset.src);
       $$('.pd-thumb', box).forEach(x => x.classList.remove('on'));
       t.classList.add('on');
+      t.scrollIntoView({ behavior:'smooth', block:'nearest', inline:'nearest' });
     }));
+    setMainPhoto(box, imgs[0]);
+    bindThumbStrip(box);
     reveal(box);
   }
 
@@ -1138,7 +1204,7 @@
         </div>
       </div>
       ${(v.photos || []).length ? `<div class="pd-thumbs" style="margin-top:24px">${v.photos.map(ph =>
-        `<div class="pd-thumb" style="background-image:url('${esc(ph)}');cursor:default"></div>`).join('')}</div>` : ''}
+        `<span class="pd-thumb" style="cursor:default"><img src="${esc(photoSrc(ph, 'thumb'))}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${esc(ph)}'"></span>`).join('')}</div>` : ''}
       <div class="ex-section">
         <p class="eyebrow line">Posts</p>
         <h2 class="section-title">${TP.lang === 'en' ? 'Latest from ' + esc(TP.L(v, 'name')) : 'TA 的发布'} <span style="color:var(--ink-3);font-size:60%">${v.posts.length}</span></h2>

@@ -406,10 +406,28 @@ section{position:relative;z-index:1}
    DETAIL PAGES (property / expert / article) + LIST VIEW
    ============================================================ */
 .pd-gallery{margin-bottom:44px}
-.pd-main{height:520px;background-size:cover;background-position:center;border:1px solid var(--line);box-shadow:0 24px 60px -34px rgba(0,0,0,.4)}
-.pd-thumbs{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap}
-.pd-thumb{width:110px;height:76px;background-size:cover;background-position:center;border:1px solid var(--line);cursor:pointer;opacity:.65;transition:.3s}
+/* 主图装的是 <img> 而不是背景图:背景图 404 是静默的,缩放版缺一张就直接白掉,
+   没有任何地方能接住;<img> 的 onerror 能退回原图。 */
+.pd-main{height:520px;border:1px solid var(--line);box-shadow:0 24px 60px -34px rgba(0,0,0,.4);overflow:hidden;background:var(--paper-card);padding:0}
+.pd-main img{width:100%;height:100%;object-fit:cover;object-position:center;display:block}
+/* 缩略图条:横向滑动,不换行铺满整屏 —— 四十多张平铺开来看着就乱。
+   两侧箭头在能滑动时才出现(.scrollable 由 bindThumbStrip 加)。 */
+.pd-strip{position:relative;margin-top:10px}
+.pd-thumbs{display:flex;gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;scroll-padding:0 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-bottom:6px}
+.pd-thumbs::-webkit-scrollbar{height:6px}
+.pd-thumbs::-webkit-scrollbar-thumb{background:var(--line)}
+.pd-thumbs::-webkit-scrollbar-track{background:transparent}
+.pd-thumb{flex:0 0 auto;width:110px;height:76px;padding:0;border:1px solid var(--line);background:var(--paper-card);cursor:pointer;opacity:.65;transition:opacity .3s,border-color .3s;scroll-snap-align:start;overflow:hidden;display:block}
+.pd-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .pd-thumb:hover,.pd-thumb.on{opacity:1;border-color:var(--accent)}
+.pd-thumb:focus-visible{outline:2px solid var(--accent-deep);outline-offset:2px}
+.pd-strip-nav{position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:34px;height:52px;border:1px solid var(--line);background:rgba(255,255,255,.94);color:var(--ink-1);font-size:22px;line-height:1;cursor:pointer;display:none;align-items:center;justify-content:center;transition:opacity .2s}
+.pd-strip.scrollable .pd-strip-nav{display:flex}
+.pd-strip-nav[data-strip="-1"]{left:-6px}
+.pd-strip-nav[data-strip="1"]{right:-6px}
+.pd-strip-nav:disabled{opacity:.25;cursor:default}
+.pd-strip-nav:hover:not(:disabled){background:var(--ink-1);color:var(--paper);border-color:var(--ink-1)}
+@media(hover:none){.pd-strip-nav{display:none!important}}
 .pd-layout{display:grid;grid-template-columns:1.9fr 1fr;gap:50px;align-items:start}
 .pd-info{background:var(--paper-card);border:1px solid var(--line);padding:40px}
 .pd-specs{font-size:16px;margin:6px 0 4px}
