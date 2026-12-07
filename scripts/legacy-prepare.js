@@ -280,14 +280,57 @@ for (const a of agents) {
 const agentList = [...byName.values()].sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name));
 agentList.forEach((a, i) => { a.sort_order = i + 1; });
 
+/* 老站的房源正文开头跑了一张经纪人名片：姓名 / 电话 / 邮箱，
+   有的带「代理中介：」标题，有的直接就是三行。这些在本站有专家模块承载，
+   描述里再重复一遍只是噪音，翻成英文更是白费力气。
+   做法跟清资讯广告一样：从第一行往下扔，只扔「认得出是名片」的行，
+   碰到第一行正文就停 —— 不按字数截，免得把正文切掉。
+   顺手把「Open Home 时间」挑出来放进它自己的字段。 */
+const AGENT_NAMES = new Set(agentNames.map(n => n.toLowerCase()));
+const CARD_LINE = [
+  /* 「MARS地产独家房源代理中介：」「获取更多信息，请咨询中介：」之类的引导行。
+     写法很多,所以不枚举,只要整行够短、提到代理/中介/联系、且以冒号收尾就算。 */
+  /^.{0,24}(?:代理|中介|联系人|联系方式)[^：:]{0,8}[：:]\s*$/,
+  /^.{0,20}(?:代理|中介)\s*$/,                     /* 「MARS地产独家房源代理」,后面不带冒号 */
+  /^.{0,16}(?:代理|中介)[：:]\s*[A-Za-z][A-Za-z\s.'-]{2,30}$/,   /* 「房源中介：Rod Macfarlane」同一行 */
+  /* 带邮箱的行:整行就是一个邮箱,或者「联系 X,电话…,或发邮件至 y@z」这种一句话的。
+     正文里不会出现邮箱,所以只要够短又含邮箱就当联系方式剔掉。 */
+  /^(?=.{0,150}$).*(?:mailto:|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}).*$/,
+  /^\(?(?:\+?64|0)[\d\s\-()]{6,16}$/,                                            /* 电话 */
+  /^Mars Realty Group[\s\S]{0,60}$/i,
+  /* 「请致电 Matty Ma，电话：021 287 4278，预约专属看房。」—— 一整句的联系方式,
+     判据是同一行里既有经纪人姓名又有电话号码。 */
+  /^(?=.{0,80}$)(?=.*(?:\+?64|\b0[2-9])[\d\s\-()]{6,})(?=.*[A-Z][a-z]+\s+[A-Z][a-z]+).*$/,
+  /^[\s\S]{0,30}(?:Licensed|REAA)[\s\S]{0,40}$/
+];
+/* 只挑「整行就是开放时间」的。夹在长句中间的(前面还带着截止日期或地址)不动 ——
+   硬抠出来会把句子弄断,留在描述里反而读得通。 */
+const OPEN_HOME = /^\s*(?:房源|房屋)?开放(?:参观)?时间[：:]\s*(.+)$|^\s*Open\s*Home[：:]\s*(.+)$/i;
+function cleanDescription(text) {
+  let openHome = '';
+  /* 名片不一定在最顶上 —— 有的房源前面还压着一行「截止日销售：…」。
+     所以按整行判断、全文过滤,而不是只剥开头:正文里不会出现
+     「整行只是一个邮箱」或「整行只是一位经纪人的名字」这种行。 */
+  const kept = String(text || '').split('\n').filter(line => {
+    const l = line.trim();
+    if (!l) return true;
+    const oh = l.match(OPEN_HOME);
+    if (oh) { if (!openHome) openHome = oneLine(oh[1] || oh[2]).slice(0, 80); return false; }
+    if (AGENT_NAMES.has(l.toLowerCase())) return false;
+    return !CARD_LINE.some(rx => rx.test(l));
+  });
+  const rest = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  /* 全被当成名片剔掉了就当没清,宁可带点噪音也不能把描述弄没 */
+  return { description: rest || String(text || '').trim(), openHome };
+}
+
 /* ---------- 房源 ---------- */
 const properties = rawProps.map(r => {
   const rawTitle = oneLine(decode(r.title.rendered));
   const sold = isSold(rawTitle);
   const title = stripSoldTag(rawTitle);
   const body = toText(r.content && r.content.rendered);
-  /* 正文开头那段经纪人联系方式,整站有专家页承载,房源描述里不再重复 */
-  const description = body.replace(/^[\s\S]{0,400}?(?:代理中介|独家代理|联系人)[：:][\s\S]{0,300}?(?=\n\n)/, '').trim() || body;
+  const { description, openHome } = cleanDescription(body);
   const suburbIds = r.ms_propertyarea || [];
   const suburb = suburbIds.length ? normalizeSuburb(areaById.get(suburbIds[0]) || '') : '';
   const searchable = title + ' ｜ ' + body;
@@ -313,6 +356,7 @@ const properties = rawProps.map(r => {
     baths: specNum(spec.bathrooms ?? spec.bathroom) ?? unique(searchable, BATHS_RX, 9),
     garages: specNum(spec['car-parks'] ?? spec.carparks) ?? unique(searchable, GARAGE_RX, 5),
     land_area: (spec['land-area'] ? specLand(spec['land-area']) : '') || extractLand(title),
+    open_home: openHome,
     price_label: price.label,
     price_value: price.value,
     description,

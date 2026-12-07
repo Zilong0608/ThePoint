@@ -220,3 +220,43 @@ test('二维码:专家、商家、工种服务、合作伙伴都能挂一个,接
     assert.equal(db.prepare("SELECT qrcode FROM agents WHERE name='二维码测试'").get().qrcode,'');
   }finally{db.close();}
 });
+
+test('房源描述里不留经纪人名片,Open Home 时间进自己的字段',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const rows=db.prepare("SELECT title,description,open_home FROM properties WHERE legacy_id IS NOT NULL").all();
+    for(const r of rows){
+      /* 老站把经纪人名片写进了正文开头(有时夹在中间)。本站有专家模块承载,
+         描述里再重复一遍只是噪音,翻成英文更是白费力气。 */
+      for(const line of r.description.split('\n')){
+        const l=line.trim();
+        assert.doesNotMatch(l,/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/,`${r.title.slice(0,16)} 正文里还有邮箱`);
+        assert.doesNotMatch(l,/^\(?(?:\+?64|0)[\d\s\-()]{6,16}$/,`${r.title.slice(0,16)} 正文里还有电话`);
+      }
+      assert.ok(r.description.length>20,`${r.title.slice(0,16)} 描述被清光了`);
+      /* 整行就是开放时间的,要挑进 open_home 字段,前台单独展示。
+         夹在长句中间的(前面还带着截止日期或地址)留在描述里 —— 硬抠会把句子弄断。 */
+      for(const line of r.description.split('\n')){
+        assert.doesNotMatch(line.trim(),/^(?:房源|房屋)?开放(?:参观)?时间[：:]/,`${r.title.slice(0,16)} 的 Open Home 没挑出来`);
+      }
+    }
+    assert.ok(db.prepare("SELECT COUNT(*) n FROM properties WHERE open_home!=''").get().n>0,'一条 Open Home 都没挑到');
+  }finally{db.close();}
+});
+
+test('在售房源的英文描述齐了',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const live=db.prepare("SELECT title,title_en,description_en FROM properties WHERE legacy_id IS NOT NULL AND status='在售'").all();
+    assert.ok(live.length>50);
+    for(const r of live){
+      assert.ok(r.title_en,`${r.title.slice(0,16)} 缺英文标题`);
+      assert.ok(r.description_en.length>40,`${r.title.slice(0,16)} 缺英文描述`);
+      /* 译文里不该混中文 —— 混了说明某一段漏翻了 */
+      assert.doesNotMatch(r.description_en,/[\u4e00-\u9fa5]/,`${r.title.slice(0,16)} 的英文描述里混着中文`);
+      assert.doesNotMatch(r.title_en,/[\u4e00-\u9fa5]/,`${r.title.slice(0,16)} 的英文标题里混着中文`);
+    }
+  }finally{db.close();}
+});
