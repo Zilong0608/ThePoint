@@ -9,7 +9,7 @@ const TABLES = {
     required: ['title']
   },
   agents: {
-    fields: ['name', 'category', 'email', 'phone', 'wechat', 'photo', 'bio', 'bio_en', 'channel_url', 'sort_order', 'visible'],
+    fields: ['name', 'category', 'email', 'phone', 'wechat', 'photo', 'qrcode', 'bio', 'bio_en', 'channel_url', 'sort_order', 'visible'],
     nums: ['sort_order', 'visible'],
     required: ['name']
   },
@@ -19,12 +19,12 @@ const TABLES = {
     required: ['title']
   },
   partners: {
-    fields: ['name', 'category', 'logo', 'url', 'sort_order', 'visible'],
+    fields: ['name', 'category', 'logo', 'url', 'qrcode', 'sort_order', 'visible'],
     nums: ['sort_order', 'visible'],
     required: ['name']
   },
   services: {
-    fields: ['name', 'category', 'tagline', 'tagline_en', 'description', 'description_en', 'phone', 'email', 'wechat', 'website', 'logo', 'featured', 'expires_at', 'sort_order', 'visible'],
+    fields: ['name', 'category', 'tagline', 'tagline_en', 'description', 'description_en', 'phone', 'email', 'wechat', 'website', 'logo', 'qrcode', 'featured', 'expires_at', 'sort_order', 'visible'],
     nums: ['featured', 'sort_order', 'visible'],
     required: ['name']
   },

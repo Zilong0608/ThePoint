@@ -386,6 +386,9 @@ CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,
        下次部署不会再给关回去。 */
     db.prepare("UPDATE sections SET home_visible=0 WHERE slug='trades'").run();
   }
+  /* 二维码:微信、公众号、订阅杂志…… 凡是有人或有商家的地方都可能要贴一个。
+     跟 logo / 照片分开存:那些是形象图,这个是要被扫的,前台展示方式不一样。 */
+  for (const table of ['agents', 'vendors', 'services', 'partners']) addCol(table, 'qrcode', "TEXT DEFAULT ''");
   /* 老站搬过来的记录留个出处,便于日后对账;本站自己新建的为空。 */
   for (const table of ['properties', 'agents', 'news']) addCol(table, 'legacy_id', 'INTEGER');
   addCol('admins','role',"TEXT DEFAULT 'admin'");

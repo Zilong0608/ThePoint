@@ -587,7 +587,7 @@ function parseProp(row) {
   let images = [];
   try { images = JSON.parse(row.images || '[]'); } catch (e) {}
   const agent = row.agent_id
-    ? db.prepare('SELECT id,name,category,email,phone,wechat,photo FROM agents WHERE id=?').get(row.agent_id)
+    ? db.prepare('SELECT id,name,category,email,phone,wechat,photo,qrcode FROM agents WHERE id=?').get(row.agent_id)
     : null;
   let floorplans = [];
   try { floorplans = JSON.parse(row.floorplans || '[]'); } catch (_) {}
@@ -617,7 +617,7 @@ app.get('/api/news/:id', (req, res) => {
 });
 /* 伙伴 */
 app.get('/api/partners', (req, res) => {
-  res.json(db.prepare('SELECT id,name,category,logo,url FROM partners WHERE visible=1 ORDER BY sort_order,id').all());
+  res.json(db.prepare('SELECT id,name,category,logo,url,qrcode FROM partners WHERE visible=1 ORDER BY sort_order,id').all());
 });
 /* 服务名录(过期的自动隐藏;推荐的排前面) */
 app.get('/api/services', (req, res) => {
@@ -625,7 +625,7 @@ app.get('/api/services', (req, res) => {
   const where = ["visible=1", "(expires_at='' OR expires_at IS NULL OR expires_at >= ?)"];
   const args = [today];
   if (req.query.category) { where.push('category = ?'); args.push(req.query.category); }
-  const rows = db.prepare(`SELECT id,name,category,tagline,description,phone,email,wechat,website,logo,featured
+  const rows = db.prepare(`SELECT id,name,category,tagline,description,phone,email,wechat,website,logo,qrcode,featured
     FROM services WHERE ${where.join(' AND ')} ORDER BY featured DESC, sort_order, id`).all(...args);
   const cats = db.prepare(`SELECT DISTINCT category FROM services
     WHERE visible=1 AND (expires_at='' OR expires_at IS NULL OR expires_at >= ?) ORDER BY category`).all(today).map(r => r.category);
@@ -746,6 +746,16 @@ app.post('/api/enquiries', (req, res) => {
    平台化:板块/分类、入驻方、内容发布与审核
    ============================================================ */
 
+/* 全站二维码(订阅杂志 / 公众号)。单独一个很小的接口:页脚每一页都要用,
+   不该为它去动 /api/sections 的返回结构。没配就返回空,前台什么都不画。 */
+app.get('/api/site', (req, res) => {
+  res.json({
+    qrcode: getSetting('site_qrcode') || '',
+    qrcode_label: getSetting('site_qrcode_label') || '',
+    qrcode_label_en: getSetting('site_qrcode_label_en') || ''
+  });
+});
+
 /* ---------- 板块与分类(公开) ---------- */
 app.get('/api/sections', (req, res) => {
   const secs = db.prepare('SELECT * FROM sections WHERE visible=1 ORDER BY sort_order,id').all();
@@ -770,7 +780,7 @@ function parsePost(row) {
 
 /* 联系方式防护:未登录访客不可见,前台显示「登录查看」 */
 const CONTACT_POST = ['contact_phone', 'contact_wechat', 'contact_email'];
-const CONTACT_VENDOR = ['phone', 'email', 'wechat'];
+const CONTACT_VENDOR = ['phone', 'email', 'wechat', 'qrcode'];
 function lockContacts(obj, viewer, fields) {
   if (viewer || !obj) return obj;
   const out = { ...obj };
@@ -938,7 +948,7 @@ app.get('/api/search', (req, res) => {
    角色由后台指派,不开放自助申报,避免入驻方自封身份 */
 const VENDOR_ROLES = ['agent', 'associate', 'trade'];
 const VENDOR_FIELDS = ['name_zh', 'name_en', 'section_id', 'category_id', 'tagline_zh', 'tagline_en',
-  'intro_zh', 'intro_en', 'phone', 'email', 'wechat', 'website', 'logo', 'photos', 'apply_message'];
+  'intro_zh', 'intro_en', 'phone', 'email', 'wechat', 'website', 'logo', 'qrcode', 'photos', 'apply_message'];
 function pickVendorBody(b) {
   const out = {};
   for (const f of VENDOR_FIELDS) {
@@ -1434,7 +1444,7 @@ app.put('/api/admin/vendors/:id', requireAuth, (req, res) => {
   const b = req.body || {};
   const allowed = ['status', 'role', 'verified', 'featured', 'review_note', 'sort_order',
     'name_zh', 'name_en', 'section_id', 'category_id', 'tagline_zh', 'tagline_en',
-    'intro_zh', 'intro_en', 'phone', 'email', 'wechat', 'website', 'logo', 'photos'];
+    'intro_zh', 'intro_en', 'phone', 'email', 'wechat', 'website', 'logo', 'qrcode', 'photos'];
   const data = {};
   for (const f of allowed) {
     if (!(f in b)) continue;
@@ -1681,7 +1691,8 @@ app.get('/api/admin/logs', requireAuth, (req, res) => {
 });
 
 /* ---------- 站点设置(SMTP 邮件通知配置等) ---------- */
-const SETTING_KEYS = ['site_url', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'notify_email_enabled'];
+const SETTING_KEYS = ['site_url', 'smtp_host', 'smtp_port', 'smtp_user', 'smtp_pass', 'smtp_from', 'notify_email_enabled',
+  'site_qrcode', 'site_qrcode_label', 'site_qrcode_label_en'];
 app.get('/api/admin/settings', requireAuth, (req, res) => {
   const out = {};
   SETTING_KEYS.forEach(k => out[k] = k==='smtp_pass'?'':getSetting(k));

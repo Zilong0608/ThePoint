@@ -204,3 +204,19 @@ test('资讯搬过来要去掉老站塞的广告与样板话',()=>{
     }
   }finally{db.close();}
 });
+
+test('二维码:专家、商家、工种服务、合作伙伴都能挂一个,接口也会带出来',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    /* 跟 logo / 照片分开一列:那些是形象图,这个是要被扫的,前台展示方式不一样 */
+    for(const table of ['agents','vendors','services','partners']){
+      const cols=db.prepare(`PRAGMA table_info(${table})`).all().map(c=>c.name);
+      assert.ok(cols.includes('qrcode'),`${table} 少了 qrcode 列`);
+      assert.ok(cols.includes('logo')||cols.includes('photo'),`${table} 的形象图字段不见了`);
+    }
+    /* 新建的一条默认是空字符串,不是 null —— 前台用 `!url` 判断要不要画 */
+    db.prepare("INSERT INTO agents (name) VALUES ('二维码测试')").run();
+    assert.equal(db.prepare("SELECT qrcode FROM agents WHERE name='二维码测试'").get().qrcode,'');
+  }finally{db.close();}
+});

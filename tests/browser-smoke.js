@@ -100,8 +100,11 @@ async function poll(fn){let last;for(let i=0;i<120;i++){try{const value=await fn
   const date=new Date(Date.now()+3*86400000).toISOString().slice(0,10);
   await evaluate(`(()=>{const f=document.getElementById('mform');f.elements.title.value='Albany 花园住宅 · 出租演示';f.elements.listing_kind.value='rent';f.elements.listing_kind.dispatchEvent(new Event('change'));f.elements.price_label.value='$850';f.elements.price_value.value='850';f.elements.bond.value='3400';f.elements.available_from.value=${JSON.stringify(date)};f.elements.agent_id.value='1';document.querySelector('.imgs[data-field=images]').nextElementSibling.click();})()`);
   await poll(()=>evaluate("document.querySelectorAll('.media-picker [data-media-use]').length>1"));
+  /* 这套房原来有几张图不写死 —— 老站相册搬进来之后，列表第一条可能带几十张。
+     要验的是「加一张就多一张、排序按钮跟着长出来」，不是具体数字。 */
+  const imagesBefore=await evaluate("document.querySelectorAll('.imgs[data-field=images] .im').length");
   await evaluate("document.querySelectorAll('.media-picker [data-media-use]')[1].click()");
-  await poll(()=>evaluate("document.querySelectorAll('.imgs[data-field=images] .image-order-tools').length===2"));
+  await poll(()=>evaluate(`document.querySelectorAll('.imgs[data-field=images] .image-order-tools').length===${imagesBefore+1}`));
   await evaluate("document.querySelectorAll('.imgs[data-field=images] [data-move=left]')[1].click();document.querySelector('.imgs[data-field=floorplans]').nextElementSibling.click()");
   await poll(()=>evaluate("document.querySelectorAll('.media-picker [data-media-use]').length>2"));
   await evaluate("document.querySelectorAll('.media-picker [data-media-use]')[2].click()");
@@ -141,8 +144,10 @@ async function poll(fn){let last;for(let i=0;i<120;i++){try{const value=await fn
   await capture('08-rental-property');
   await evaluate("document.getElementById('pd-main').click()");
   await poll(()=>evaluate("!!document.querySelector('.property-lightbox[open]')"));
+  /* 大图浏览的总数 = 房源图 + 户型图,不写死:老站相册搬进来之后一套房可能有几十张 */
+  const galleryTotal=await evaluate("document.querySelectorAll('.pd-thumb').length + document.querySelectorAll('[data-floorplan]').length");
   await evaluate("document.querySelector('.property-lightbox [data-next]').click()");
-  assert.equal(await evaluate("document.querySelector('.property-lightbox [data-counter]').textContent"),'2 / 3');
+  assert.equal(await evaluate("document.querySelector('.property-lightbox [data-counter]').textContent"),`2 / ${galleryTotal}`);
   await capture('09-property-gallery');
   await evaluate("document.querySelector('.property-lightbox [data-close]').click()");
   await evaluate(`(()=>{const f=document.querySelector('form[data-api]');f.elements.intent.value='viewing';f.elements.intent.dispatchEvent(new Event('change'));f.elements.name.value='浏览器预约测试';f.elements.email.value='viewing@example.invalid';f.elements.viewing_at.value=${JSON.stringify(date+'T14:30')};f.requestSubmit();})()`);

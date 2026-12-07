@@ -269,8 +269,25 @@
 
   window.TP = { get lang() { return lang; }, t, L, sections, user, esc, setLang, sectionUrl, sname };
 
+  /* 全站二维码(订阅杂志 / 公众号):后台「站点与邮件通知」里传,每一页的页脚都显示。
+     没配就什么都不画,所以空着也不会多出一块空白。 */
+  async function footerQr() {
+    const footer = document.querySelector('.site-footer .footer-brand');
+    if (!footer || footer.querySelector('.footer-qr')) return;
+    let site;
+    try { site = await (await fetch('/api/site')).json(); } catch (e) { return; }
+    if (!site || !site.qrcode) return;
+    const caption = (lang === 'en' ? site.qrcode_label_en || site.qrcode_label : site.qrcode_label) || '';
+    const box = document.createElement('div');
+    box.className = 'footer-qr';
+    box.innerHTML = `<img src="${esc(site.qrcode)}" alt="${esc(caption)}" loading="lazy">` +
+      (caption ? `<span>${esc(caption)}</span>` : '');
+    footer.append(box);
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     applyDataI18n();
     buildNav();
+    footerQr();
   });
 })();

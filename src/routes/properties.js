@@ -94,10 +94,10 @@ app.get('/api/meta', (req, res) => {
 });
 /* 专家 */
 app.get('/api/agents', (req, res) => {
-  res.json(db.prepare('SELECT id,name,category,email,phone,wechat,photo,bio FROM agents WHERE visible=1 ORDER BY sort_order,id').all());
+  res.json(db.prepare('SELECT id,name,category,email,phone,wechat,photo,qrcode,bio FROM agents WHERE visible=1 ORDER BY sort_order,id').all());
 });
 app.get('/api/agents/:id', (req, res) => {
-  const a = db.prepare('SELECT id,name,category,email,phone,wechat,photo,bio,channel_url FROM agents WHERE id=? AND visible=1').get(Number(req.params.id));
+  const a = db.prepare('SELECT id,name,category,email,phone,wechat,photo,qrcode,bio,channel_url FROM agents WHERE id=? AND visible=1').get(Number(req.params.id));
   if (!a) return res.status(404).json({ error: '专家不存在' });
   /* 在售和成交往绩分开给前端:一位经纪人名下可能有几十套已成交,
      跟在售的混在一个列表里,客户会以为那些还能买。 */

@@ -660,6 +660,7 @@
           <h3>${esc(a.name)}</h3>
           ${a.email ? `<div class="arow">${ICON.mail}<a href="mailto:${esc(a.email)}" onclick="event.stopPropagation()">${esc(a.email)}</a></div>` : ''}
           ${a.phone ? `<div class="arow">${ICON.tel}<a href="tel:${esc(a.phone.replace(/\s/g, ''))}" onclick="event.stopPropagation()">${esc(a.phone)}</a></div>` : ''}
+          ${qrHTML(a.qrcode, en ? 'Scan to connect' : '扫码添加')}
           <span class="more" style="color:var(--accent-deep);font-size:14px;display:inline-block;margin-top:10px">${en ? 'View profile' : '查看主页'} →</span>
         </div>
       </article>`).join('');
@@ -690,8 +691,9 @@
           <div class="ex-contacts">
             ${a.email ? `<div class="arow">${ICON.mail}<a href="mailto:${esc(a.email)}">${esc(a.email)}</a></div>` : ''}
             ${a.phone ? `<div class="arow">${ICON.tel}<a href="tel:${esc(a.phone.replace(/\s/g, ''))}">${esc(a.phone)}</a></div>` : ''}
-            ${a.wechat ? `<div class="arow"><b style="font-size:13px">微信</b><span>${esc(a.wechat)}</span></div>` : ''}
+            ${a.wechat ? `<div class="arow"><b style="font-size:13px">${wxLabel()}</b><span>${esc(a.wechat)}</span></div>` : ''}
           </div>
+          ${qrHTML(a.qrcode, TP.lang === 'en' ? `Scan to contact ${a.name}` : `扫码联系 ${a.name}`)}
           ${TP.L(a, 'bio') ? `<p class="lead-dim" style="max-width:60ch;margin-top:14px">${esc(TP.L(a, 'bio'))}</p>` : ''}
           ${safeHttp(a.channel_url) ? `<p style="margin-top:12px"><a class="btn btn--sm" href="${esc(safeHttp(a.channel_url))}" target="_blank" rel="noopener noreferrer">${TP.lang === 'en' ? 'YouTube channel' : 'YouTube 频道'} →</a></p>` : ''}
         </div>
@@ -819,8 +821,9 @@
             ${s.phone ? `<a href="tel:${esc(s.phone.replace(/\s/g, ''))}">📞 ${esc(s.phone)}</a>` : ''}
             ${s.wechat ? `<span>微信 ${esc(s.wechat)}</span>` : ''}
             ${s.email ? `<a href="mailto:${esc(s.email)}">✉ ${esc(s.email)}</a>` : ''}
-            ${s.website ? `<a href="${esc(s.website)}" target="_blank" rel="noopener">官网 →</a>` : ''}
+            ${s.website ? `<a href="${esc(s.website)}" target="_blank" rel="noopener">${TP.lang === 'en' ? 'Website' : '官网'} →</a>` : ''}
           </div>
+          ${qrHTML(s.qrcode, TP.lang === 'en' ? 'Scan to connect' : '扫码添加')}
         </article>`).join('') : '<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:50px 0">该类别暂无商户</p>';
     }
     load();
@@ -832,7 +835,8 @@
     const partners = await api('/api/partners');
     wall.innerHTML = partners.map(p => {
       const img = `<img src="${esc(p.logo || 'media/logo.svg')}" alt="${esc(p.name)}" title="${esc(p.name)}" loading="lazy">`;
-      return `<div class="cell">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${img}</a>` : img}</div>`;
+      const qr = qrHTML(p.qrcode, TP.lang === 'en' ? `Scan · ${p.name}` : `扫码 · ${p.name}`);
+      return `<div class="cell">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${img}</a>` : img}${qr}</div>`;
     }).join('');
   }
 
@@ -843,6 +847,22 @@
   const typeLabel = ty => TP.t('status_' + ty);
   const statusTag = st => `<span class="stag stag--${st}">${TP.t(st)}</span>`;
   const wxLabel = () => TP.lang === 'en' ? 'WeChat' : '微信';
+  /* 二维码:专家、入驻商家、工种服务、合作伙伴都可能有一个(微信 / 公众号 / 订阅码)。
+     缩略图小一点,点开走房源那套大图浏览 —— 二维码太小扫不动。 */
+  function qrHTML(src, caption) {
+    const url = String(src || '').trim();
+    if (!url) return '';
+    const en = TP.lang === 'en';
+    const text = caption || (en ? 'Scan to connect' : '扫码联系');
+    return `<figure class="qrbox"><button type="button" class="qr" data-qr="${esc(url)}" data-qr-caption="${esc(text)}" aria-label="${esc(text)}"><img src="${esc(url)}" alt="" loading="lazy" decoding="async"></button><figcaption>${esc(text)}</figcaption></figure>`;
+  }
+  /* 全站只绑一次:点哪个二维码都放大 */
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-qr]');
+    if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    openPropertyPhotos([b.dataset.qr], 0, b.dataset.qrCaption || '');
+  });
   /* 专家的「领域」是后台自由填写的一列,没有对应的英文字段。
      常见的几种给出译名,没收录的原样显示 —— 总比在英文站上出现中文好。 */
   const AGENT_CATEGORY_EN = {
@@ -1261,6 +1281,7 @@
             ${v.email ? `<div class="arow">${ICON.mail}<a href="mailto:${esc(v.email)}">${esc(v.email)}</a></div>` : ''}
             ${v.phone ? `<div class="arow">${ICON.tel}<a href="tel:${esc(v.phone.replace(/\s/g, ''))}">${esc(v.phone)}</a></div>` : ''}
             ${v.wechat ? `<div class="arow"><b style="font-size:13px">${wxLabel()}</b><span>${esc(v.wechat)}</span></div>` : ''}
+            ${qrHTML(v.qrcode, TP.lang === 'en' ? 'Scan to connect' : '扫码添加')}
             ${v.website ? `<div class="arow"><a href="${esc(v.website)}" target="_blank" rel="noopener">${TP.lang === 'en' ? 'Website' : '官网'} →</a></div>` : ''}
             ${v.contact_locked ? lockCTA() : ''}
           </div>
