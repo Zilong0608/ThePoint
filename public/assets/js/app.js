@@ -325,8 +325,9 @@
   /* ---------- 房产列表 ---------- */
   async function pageProperties() {
     const form = $('#search-form'), grid = $('#plist'), countEl = $('#pcount'),
-      moreBtn = $('#load-more'), sortSel = $('#sort-select');
-    let pageNo = 1, lastQuery = {};
+      pager = $('#pager'), sortSel = $('#sort-select');
+    const PER_PAGE = 12;
+    let pageNo = Math.max(1, Number(param('page')) || 1), lastQuery = {};
     const en = TP.lang === 'en';
     const resultLayout=$('#property-results'),mapPanel=$('#property-map-panel'),mapStatus=$('#property-map-status');
     /* 默认用网格:房源不多时一上来就是半屏地图 + 挤成一条的卡片,很难看。
@@ -346,7 +347,12 @@
       }).then(controller=>{mapController=controller;return controller;}).catch(error=>{mapStarting=null;throw error;});
       return mapStarting;
     }
-    function saveSearchUrl(){const params=new URLSearchParams({...lastQuery,view:selectedView});history.replaceState(null,'','properties.html?'+params);}
+    /* 把筛选条件、视图和页码都写进地址栏:刷新、收藏、发给别人都能回到同一页 */
+    function saveSearchUrl(){
+      const params=new URLSearchParams({...lastQuery,view:selectedView});
+      if(pageNo>1)params.set('page',String(pageNo));
+      history.replaceState(null,'','properties.html?'+params);
+    }
     async function updateMap(epoch){
       if(selectedView!=='map')return;
       mapStatus.textContent=en?'Loading home locations…':'正在加载房源位置…';
@@ -395,7 +401,7 @@
         const SM = { new: 'Newest', price_desc: 'Price: high to low', price_asc: 'Price: low to high', featured: 'Featured first' };
         [...sortSel.options].forEach(o => { if (SM[o.value]) o.textContent = SM[o.value]; });
       }
-      if (moreBtn) moreBtn.textContent = 'Load more';
+
     }
 
     // 填充下拉选项
@@ -423,21 +429,25 @@
       if (market) q.market = market;
       return q;
     }
+    /* 换筛选条件时回到第一页;只是翻页就保留条件 */
     async function load(reset) {
       const epoch=reset?++loadEpoch:loadEpoch;
-      if (reset) { pageNo = 1; lastQuery = collect();mapData=null;saveSearchUrl();updateMap(epoch); }
-      const qs = new URLSearchParams({ ...lastQuery, page: pageNo, limit: 12 });
+      if (reset) { pageNo = 1; lastQuery = collect();mapData=null;updateMap(epoch); }
+      saveSearchUrl();
+      const qs = new URLSearchParams({ ...lastQuery, page: pageNo, limit: PER_PAGE });
       let data;
       try {data=await api('/api/properties?' + qs);}catch(error){if(epoch===loadEpoch)countEl.textContent=uiError(error,'Unable to load homes. Please try again.');return;}
       if(epoch!==loadEpoch)return;
+      /* 翻过头了(例如筛完之后页数变少)就退回最后一页重来 */
+      const lastPage = Math.max(1, Math.ceil(data.total / (data.limit || PER_PAGE)));
+      if (!data.items.length && data.total && pageNo > lastPage) { pageNo = lastPage; return load(false); }
       const html = data.items.map(propCard).join('');
-      if (reset) grid.innerHTML = html || `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:60px 0">${en ? 'No homes match your search.' : '暂无符合条件的房源'}</p>`;
-      else grid.insertAdjacentHTML('beforeend', html);
+      grid.innerHTML = html || `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:60px 0">${en ? 'No homes match your search.' : '暂无符合条件的房源'}</p>`;
       paintTabCounts(data.groups);
       if (countEl) countEl.innerHTML = market === 'sold'
         ? (en ? `<b>${data.total}</b> homes sold` : `已成交 <b>${data.total}</b> 套`)
         : (en ? `<b>${data.total}</b> curated homes` : `共 <b>${data.total}</b> 套臻选房源`);
-      if (moreBtn) moreBtn.style.display = pageNo * data.limit < data.total ? '' : 'none';
+      renderPager(data.total, data.limit);
     }
     form.addEventListener('submit', async e => {
       e.preventDefault();await load(true);
@@ -473,13 +483,48 @@
         });
       });
     }
+    /* 分页条。页数多的时候只显示首尾和当前页附近,中间用省略号 ——
+       237 套房 20 页,全列出来会把整行占满。 */
+    function pageList(current, last) {
+      if (last <= 7) return Array.from({ length: last }, (_, i) => i + 1);
+      const near = [current - 1, current, current + 1].filter(n => n > 1 && n < last);
+      const out = [1];
+      if (near[0] > 2) out.push('…');
+      out.push(...near);
+      if (near[near.length - 1] < last - 1) out.push('…');
+      out.push(last);
+      return out;
+    }
+    function renderPager(total, limit) {
+      if (!pager) return;
+      const last = Math.max(1, Math.ceil(total / (limit || PER_PAGE)));
+      pager.hidden = last <= 1;
+      if (last <= 1) { pager.innerHTML = ''; return; }
+      const label = { prev: en ? 'Previous' : '上一页', next: en ? 'Next' : '下一页' };
+      pager.innerHTML =
+        `<button type="button" class="pager-step" data-page="${pageNo - 1}"${pageNo <= 1 ? ' disabled' : ''} aria-label="${label.prev}">‹ ${label.prev}</button>` +
+        pageList(pageNo, last).map(n => n === '…'
+          ? '<span class="pager-gap" aria-hidden="true">…</span>'
+          : `<button type="button" class="pager-num${n === pageNo ? ' on' : ''}" data-page="${n}"${n === pageNo ? ' aria-current="page"' : ''}>${n}</button>`).join('') +
+        `<button type="button" class="pager-step" data-page="${pageNo + 1}"${pageNo >= last ? ' disabled' : ''} aria-label="${label.next}">${label.next} ›</button>` +
+        `<span class="pager-total">${en ? `Page ${pageNo} of ${last}` : `第 ${pageNo} / ${last} 页`}</span>`;
+    }
+    if (pager) pager.addEventListener('click', async e => {
+      const b = e.target.closest('[data-page]');
+      if (!b || b.disabled) return;
+      const n = Number(b.dataset.page);
+      if (!n || n === pageNo) return;
+      pageNo = n;
+      await load(false);
+      /* 翻页后回到结果区顶部,不然点完还停在页脚那儿 */
+      window.scrollTo({ top: resultLayout.getBoundingClientRect().top + window.scrollY - 120, behavior: 'smooth' });
+    });
     function paintTabCounts(groups) {
       if (!marketTabs || !groups) return;
       const n = { available: groups.available, sold: groups.sold, '': groups.available + groups.sold };
       $$('button', marketTabs).forEach(b => { $('b', b).textContent = n[b.dataset.market]; });
     }
     if (sortSel) sortSel.addEventListener('change', () => load(true));
-    if (moreBtn) moreBtn.addEventListener('click', e => { e.preventDefault(); pageNo++; load(false); });
     // 视图切换
     $$('.viewtoggle button').forEach(b => b.addEventListener('click', e => {
       e.preventDefault();

@@ -35,25 +35,44 @@ test('首批真实内容写入一次,配图走随代码发布的 public/media',(
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(seeded('agents'),6);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM partners').get().n,12);
-    assert.equal(seeded('properties'),3);
+    // 搭站期间那三套示例房源已经删了，现在房源全部来自老站
+    assert.equal(seeded('properties'),0);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE images LIKE '%prop-albany%' OR images LIKE '%prop-dairyflat%'").get().n,0);
     // 姓名未定的那位不能出现在正式站上
     assert.deepEqual(db.prepare('SELECT name FROM agents WHERE visible=0').all().map(r=>r.name),['金融顾问(姓名待补充)']);
-    // 房源要挂到正确的专家身上,不能假设 id 顺序
-    assert.deepEqual(
-      db.prepare('SELECT p.title,a.name FROM properties p JOIN agents a ON a.id=p.agent_id WHERE p.legacy_id IS NULL ORDER BY p.id').all().map(r=>({title:r.title,name:r.name})),
-      [{title:'Albany 精品公寓',name:'Celia Wang'},
-       {title:'Albany 双拼地块',name:'Rod Macfarlane'},
-       {title:'Dairy Flat 庄园别墅',name:'Celia Wang'}]);
     // 配图一律指向随代码发布的 public/media,不依赖持久化磁盘上的 uploads
     const paths=[
       ...db.prepare('SELECT photo p FROM agents WHERE legacy_id IS NULL').all().map(r=>r.p),
-      ...db.prepare('SELECT logo p FROM partners').all().map(r=>r.p),
-      ...db.prepare('SELECT images p FROM properties WHERE legacy_id IS NULL').all().flatMap(r=>JSON.parse(r.p))
+      ...db.prepare('SELECT logo p FROM partners').all().map(r=>r.p)
     ];
-    assert.equal(paths.length,21);
+    assert.equal(paths.length,18);
     for(const p of paths)assert.match(p,/^media\/[\w.-]+$/,p);
     // 房源所在地区要进地区列表,否则前台筛选里挑不到
     for(const s of ['Albany','Dairy Flat'])assert.equal(db.prepare('SELECT COUNT(*) n FROM suburbs WHERE name=?').get(s).n,1,s);
+  }finally{db.close();}
+});
+
+test('搭站期间的展示内容只清一次，且不碰改过的',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    initializeSchema(db);
+    // 一条原样的示例资讯（只有标题）和一条被改写过的
+    db.prepare("INSERT INTO news (title,content,image) VALUES ('示例','短',    'media/news-1.jpg')").run();
+    db.prepare("INSERT INTO news (title,content,image) VALUES ('姑姑写的',?,'media/news-2.jpg')").run('正文'.repeat(120));
+    // 一套原样的示例房源和一套换过图的
+    db.prepare("INSERT INTO properties (title,images) VALUES ('示例房源','[\"media/prop-albany-1.jpg\"]')").run();
+    db.prepare("INSERT INTO properties (title,images) VALUES ('姑姑换过图','[\"uploads/abc.jpg\"]')").run();
+    initializeBaseline(db);
+
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM news WHERE title='示例'").get().n,0,'原样的示例资讯没清掉');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM news WHERE title='姑姑写的'").get().n,1,'写过内容的被误删了');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE title='示例房源'").get().n,0,'原样的示例房源没清掉');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE title='姑姑换过图'").get().n,1,'换过图的被误删了');
+
+    // 只跑一次：后台重新建一条同样的，下次部署不应该再把它删掉
+    db.prepare("INSERT INTO news (title,content,image) VALUES ('姑姑新建的','短','media/news-1.jpg')").run();
+    initializeBaseline(db);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM news WHERE title='姑姑新建的'").get().n,1,'清理又跑了一遍');
   }finally{db.close();}
 });
 
@@ -63,15 +82,16 @@ test('后台删改过的内容,下次部署不会被塞回来',()=>{
     boot(db);
     db.prepare("DELETE FROM agents WHERE name='Nik Butler'").run();
     db.prepare('DELETE FROM partners WHERE id<=3').run();
-    db.prepare("UPDATE properties SET title='改过的标题' WHERE id=1").run();
-    db.prepare('DELETE FROM properties WHERE id=3').run();
+    const victim=db.prepare('SELECT id FROM properties ORDER BY id LIMIT 1').get().id;
+    db.prepare("UPDATE properties SET title='改过的标题' WHERE id=?").run(victim);
+    const before=db.prepare('SELECT COUNT(*) n FROM properties').get().n;
     boot(db);
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(db.prepare("SELECT COUNT(*) n FROM agents WHERE name='Nik Butler'").get().n,0,'删掉的专家复活了');
     assert.equal(seeded('agents'),5);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM partners').get().n,9);
-    assert.equal(seeded('properties'),2);
-    assert.equal(db.prepare('SELECT title FROM properties WHERE id=1').get().title,'改过的标题');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM properties').get().n,before,'房源被重复写入了');
+    assert.equal(db.prepare('SELECT title FROM properties WHERE id=?').get(victim).title,'改过的标题');
   }finally{db.close();}
 });
 

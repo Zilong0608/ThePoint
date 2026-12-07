@@ -159,35 +159,34 @@ db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
     console.log(`已写入 ${PARTNERS.length} 家合作伙伴`);
   }
 
-  if (db.prepare('SELECT COUNT(*) c FROM properties').get().c === 0) {
-    /* 按姓名找专家,找不到就留空 —— 不能假设专家 id 一定是 1、2 */
-    const agentId = name => (db.prepare('SELECT id FROM agents WHERE name=?').get(name) || {}).id || null;
-    const PROPS = [
-      { title: 'Albany 精品公寓', address: '104, 22 Library Lane, Albany', suburb: 'Albany', type: '公寓 / Apartment',
-        price_label: '价格待询', beds: 1, baths: 1, garages: 1, land_area: '',
-        description: '位于 Albany 核心地段的精品公寓,近商圈、学校与公共交通,自住投资皆宜。',
-        image: 'media/prop-albany-1.jpg', agent: 'Celia Wang', featured: 1, lat: -36.7268837, lng: 174.6964785 },
-      { title: 'Albany 双拼地块', address: '20 & 22 Waihou Crescent, Albany', suburb: 'Albany', type: '地产 / Land',
-        price_label: '价格待询', beds: null, baths: null, garages: null, land_area: '192m²',
-        description: '双临街地块,发展潜力可观,详情欢迎垂询一点专家。',
-        image: 'media/prop-albany-2.jpg', agent: 'Rod Macfarlane', featured: 0, lat: -36.71873265, lng: 174.7018754 },
-      { title: 'Dairy Flat 庄园别墅', address: '65 Lascelles Drive, Dairy Flat', suburb: 'Dairy Flat', type: '别墅 / House',
-        price_label: '价格待询', beds: 4, baths: 3, garages: 3, land_area: '3.5ha',
-        description: '约 3.5 公顷私家庄园,四房三卫,静谧从容,尽享乡野与城市的平衡。',
-        image: 'media/prop-dairyflat.jpg', agent: 'Celia Wang', featured: 1, lat: -36.648685, lng: 174.647059 }
-    ];
-    const insProp = db.prepare(`INSERT INTO properties
-      (title,address,suburb,city,type,status,listing_kind,rent_period,price_label,beds,baths,garages,land_area,
-       description,images,floorplans,agent_id,featured,latitude,longitude)
-      VALUES (?,?,?,'Auckland',?,'在售','sale','week',?,?,?,?,?,?,?,'[]',?,?,?,?)`);
-    for (const p of PROPS) {
-      insProp.run(p.title, p.address, p.suburb, p.type, p.price_label, p.beds, p.baths, p.garages, p.land_area,
-        p.description, JSON.stringify([p.image]), agentId(p.agent), p.featured, p.lat, p.lng);
-    }
-    /* 房源带进来的地区要补进地区列表,否则筛选里挑不到 */
-    db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
-      SELECT DISTINCT suburb, 999 FROM properties WHERE suburb != ''`).run();
-    console.log(`已写入 ${PROPS.length} 套在售房源`);
+  /* 这里原来有三套手填的示例房源(Albany 精品公寓 / Albany 双拼地块 /
+     Dairy Flat 庄园别墅)。老站 237 套真房源进来之后它们就是占位了，
+     已删。对已经写过这三条的库，下面的一次性清理负责收走。 */
+}
+
+/* ---------- 一次性清理:搭站期间的展示用内容 ----------
+   三套手填的示例房源和三条只有标题的示例资讯,是老站内容进来之前用来看效果的。
+   真内容到位之后它们只会混淆视听,所以收掉。
+
+   只跑一次(settings 记标记),而且只删「还是原样」的那几条:
+   房源按配图比对、资讯要求仍是示例图且正文极短 —— 姑姑要是已经改过、
+   写过内容,那就是她的东西了,一律不碰。 */
+{
+  const MARK = 'demo_cleanup_v1';
+  if (!db.prepare('SELECT value FROM settings WHERE key=?').get(MARK)) {
+    const gone = [];
+    const props = db.prepare(`DELETE FROM properties WHERE legacy_id IS NULL AND images IN (?,?,?)`)
+      .run('["media/prop-albany-1.jpg"]', '["media/prop-albany-2.jpg"]', '["media/prop-dairyflat.jpg"]');
+    if (props.changes) gone.push(`示例房源 ${props.changes} 套`);
+    /* length(content) < 200:这三条只有标题,正文 19~87 字。
+       真写过内容的不会这么短,也就碰不到。 */
+    const news = db.prepare(`DELETE FROM news WHERE legacy_id IS NULL
+      AND image IN ('media/news-1.jpg','media/news-2.jpg','media/news-3.jpg')
+      AND length(COALESCE(content,'')) < 200`).run();
+    if (news.changes) gone.push(`示例资讯 ${news.changes} 条`);
+    db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+      .run(MARK, new Date().toISOString());
+    if (gone.length) console.log(`已清理搭站期间的展示内容:${gone.join('、')}`);
   }
 }
 

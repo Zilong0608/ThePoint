@@ -169,8 +169,11 @@ test('invalid property money, dates and image URLs are rejected',async()=>{
 });
 test('viewing requests store New Zealand local time and derive the property agent',async()=>{
   const future=new Date(Date.now()+3*86400000).toISOString().slice(0,10)+'T14:30';
-  const prop=(await request('/api/properties/1')).data;
-  const requestBody={type:'viewing',property_id:1,agent_id:99999,name:'Viewing customer',email:'viewing@example.invalid',viewing_at:future};
+  /* 挑一套挂了专家的在售房源 —— 不要写死 id,搭站期间那三套示例房源已经删了 */
+  const listed=(await request('/api/properties?market=available&limit=48')).data.items;
+  const prop=listed.find(x=>x.agent_id)||listed[0];
+  assert.ok(prop,'没有可用于预约看房的房源');
+  const requestBody={type:'viewing',property_id:prop.id,agent_id:99999,name:'Viewing customer',email:'viewing@example.invalid',viewing_at:future};
   const result=await request('/api/enquiries','POST',requestBody);assert.equal(result.status,200);
   const enquiries=(await request('/api/admin/enquiries','GET',undefined,admin)).data;
   const viewing=enquiries.find(x=>x.type==='viewing');assert.equal(viewing.viewing_at,future);assert.equal(viewing.agent_id,prop.agent_id);

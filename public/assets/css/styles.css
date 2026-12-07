@@ -208,6 +208,21 @@ section{position:relative;z-index:1}
 .field input::placeholder{color:var(--ink-3)}
 .search-actions{display:flex;justify-content:flex-end;margin-top:24px}
 
+/* 分页条 */
+.pager{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:54px;font-family:var(--sans)}
+.pager button{min-width:40px;height:40px;padding:0 12px;border:1px solid var(--line);background:var(--paper-card);color:var(--ink-2);font-family:var(--sans);font-size:14px;cursor:pointer;transition:.2s;font-variant-numeric:tabular-nums}
+.pager button:hover:not(:disabled):not(.on){border-color:var(--accent);color:var(--ink-1)}
+.pager button.on{background:var(--ink-1);border-color:var(--ink-1);color:var(--paper);font-weight:600;cursor:default}
+.pager button:disabled{opacity:.3;cursor:default}
+.pager button:focus-visible{outline:2px solid var(--accent-deep);outline-offset:2px}
+.pager-gap{color:var(--ink-3);padding:0 2px}
+.pager-total{width:100%;text-align:center;margin-top:12px;color:var(--ink-3);font-size:13px;letter-spacing:.04em}
+@media(max-width:560px){
+  /* 窄屏只留上一页/下一页和页码文字,数字按钮会挤成两行 */
+  .pager-num,.pager-gap{display:none}
+  .pager-step{flex:1}
+}
+
 /* 在售 / 成交往绩 分栏 */
 .markettabs{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:26px;flex-wrap:wrap}
 .markettabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:12px 22px;font-family:var(--sans);font-size:15px;letter-spacing:.02em;color:var(--ink-2);cursor:pointer;display:flex;align-items:baseline;gap:7px}
