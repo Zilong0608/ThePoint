@@ -374,7 +374,8 @@ const news = rawPosts
       excerpt: oneLine(content).slice(0, 200),
       content,
       title_en: tr.title_en || '',
-      excerpt_en: tr.excerpt_en || '',
+      /* 英文摘要没单独写就从英文正文取,跟中文那边一个规则 */
+      excerpt_en: tr.excerpt_en || (tr.content_en ? oneLine(tr.content_en).slice(0, 220) : ''),
       content_en: tr.content_en || '',
       image: imageFor(p.featured_media),
       published_at: p.date ? p.date.replace('T', ' ').slice(0, 19) : '',
