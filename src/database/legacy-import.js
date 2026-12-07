@@ -27,8 +27,28 @@ const load = name => {
   }
 };
 
+/* 房源相册:legacy_id → 图片公开地址(R2),由 scripts/r2-upload.js 生成。
+   相册总共 5GB,不进仓库;没传过 R2 就没有这个文件,那时每套只有封面一张。 */
+const loadGalleries = () => {
+  const f = path.join(DATA, 'galleries.json');
+  if (!fs.existsSync(f)) return {};
+  try {
+    const map = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+  } catch (e) {
+    console.warn(`老站相册 galleries.json 读取失败,本次只写封面:${e.message}`);
+    return {};
+  }
+};
+
 /* 地址去重用的归一化:大小写、标点、空格都不算 */
 const addrKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/* 图片地址末段(年/月/文件名),用来认出「相册里的这张就是封面那张」 */
+const tailOf = url => {
+  try { return decodeURIComponent(new URL(url).pathname).replace(/^\/+/, ''); }
+  catch { return ''; }
+};
 
 module.exports = function importLegacyContent(db) {
   if (db.prepare('SELECT value FROM settings WHERE key=?').get(MARK)) return;
@@ -84,9 +104,21 @@ module.exports = function importLegacyContent(db) {
        legacy_id,created_at,updated_at)
       VALUES (?,?,?,'Auckland',?,?,'sale','week',?,?,
        ?,?,?,?,?,?,'[]',?,0,?,?,?)`);
+    const galleries = loadGalleries();
+    /* 封面 + 相册。封面是随代码发布的小图(列表页一屏几十张,要快),
+       相册是 R2 上的原图。相册里那张跟封面同源的要去掉,否则详情页会出现两张一样的。
+       前台 images 上限 100 张(src/domain/property.js),这里一起守住,
+       免得姑姑以后在后台一编辑这条就被拒。 */
+    const imagesFor = p => {
+      const gallery = galleries[String(p.legacy_id)] || [];
+      const coverTail = p.featured_rel ? `/${p.featured_rel}`.replace(/\/+/g, '/') : '';
+      const rest = coverTail ? gallery.filter(u => !tailOf(u).endsWith(coverTail.slice(1))) : gallery;
+      return [...(p.image ? [p.image] : []), ...rest].slice(0, 100);
+    };
+
     /* 老的先写:这样「最新上架」按 id 倒排时,最近的房源在最前面 */
     const ordered = properties.slice().reverse();
-    let added = 0, skipped = 0, sold = 0;
+    let added = 0, skipped = 0, sold = 0, shots = 0;
     for (const p of ordered) {
       const key = addrKey(p.address);
       /* 地址重复的跳过 —— 后台里手工录过的三套就是这么躲开重复的 */
@@ -95,12 +127,14 @@ module.exports = function importLegacyContent(db) {
       const stamp = p.published_at ? `${p.published_at} 00:00:00` : null;
       /* 老站大多没填价格,那一栏空着 —— 前台会显示「价格待询」。
          写了的基本是「议价」「拍卖」,只有十几套是真金额。 */
+      const images = imagesFor(p);
       insert.run(p.title, p.address, p.suburb, p.type, p.status,
         p.price_label || '价格待询', p.price_value ?? null,
         p.beds, p.baths, p.garages, p.land_area, p.description,
-        JSON.stringify(p.image ? [p.image] : []), agentId(p.agent),
+        JSON.stringify(images), agentId(p.agent),
         p.legacy_id, stamp, stamp);
       added++;
+      shots += images.length;
       if (p.status === '已售' || p.status === '已租') sold++;
     }
     /* 首页「臻选房源」三格:换成老站最近上架的三套在售。
@@ -116,7 +150,7 @@ module.exports = function importLegacyContent(db) {
       /* 房源带进来的地区要补进地区列表,否则筛选框里挑不到 */
       db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
         SELECT DISTINCT suburb, 999 FROM properties WHERE suburb != ''`).run();
-      done.push(`房源 新增 ${added} 套(其中已成交 ${sold} 套)${skipped ? `、跳过重复 ${skipped} 套` : ''}`);
+      done.push(`房源 新增 ${added} 套(其中已成交 ${sold} 套,配图共 ${shots} 张)${skipped ? `、跳过重复 ${skipped} 套` : ''}`);
     }
   }
 

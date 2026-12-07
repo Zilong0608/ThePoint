@@ -30,10 +30,13 @@ function normalizeProperty(data, previous = {}) {
     if (value != null && (!Number.isFinite(value) || value < 0)) invalid('价格、押金和房间数必须是非负数');
   }
   if (data.available_from && !validDate(data.available_from)) invalid('可入住日期格式应为 YYYY-MM-DD');
+  /* 老站搬过来的相册一套最多 74 张(整栋房从外观拍到平面图),原来的 30 张上限
+     会让后台一编辑这些房源就被拒。上限留 100,够用又挡得住误贴一长串。 */
+  const MAX_IMAGES = 100;
   for (const field of ['images','floorplans']) {
     if (!(field in data)) continue;
     let images; try { images = JSON.parse(data[field]); } catch (_) { invalid('图片列表格式不正确'); }
-    if (!Array.isArray(images) || images.length > 30 || images.some(url=>typeof url !== 'string' || !safeUrl(url,true))) invalid('图片列表包含无效地址，或超过 30 张');
+    if (!Array.isArray(images) || images.length > MAX_IMAGES || images.some(url=>typeof url !== 'string' || !safeUrl(url,true))) invalid(`图片列表包含无效地址，或超过 ${MAX_IMAGES} 张`);
   }
   data.updated_at = new Date().toISOString();
   return data;

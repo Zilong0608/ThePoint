@@ -136,3 +136,37 @@ test('专家主页把在售与成交往绩分开给前端',async()=>{
     for(const p of data.sold)assert.ok(!live.has(p.id));
   }finally{if(server)await server.close();db.close();}
 });
+
+test('老站相册:封面走本地小图,相册走 R2,同一张照片不会出现两次',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const props=JSON.parse(fs.readFileSync(path.join(__dirname,'..','data','legacy','properties.json'),'utf8'));
+  const galleryFile=path.join(__dirname,'..','data','legacy','galleries.json');
+
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const rows=db.prepare("SELECT legacy_id,images FROM properties WHERE legacy_id IS NOT NULL").all();
+    const byLegacy=new Map(props.map(p=>[p.legacy_id,p]));
+    const hasGalleries=fs.existsSync(galleryFile);
+
+    for(const row of rows){
+      const images=JSON.parse(row.images);
+      const source=byLegacy.get(row.legacy_id);
+      /* 第一张永远是随代码发布的本地封面 —— 列表页一屏几十张卡片,
+         每张都去 R2 拉 1.4MB 原图会卡 */
+      if(images.length)assert.match(images[0],/^media\/[\w.-]+$/,String(row.legacy_id));
+      /* 前台 images 上限 100 张,超了姑姑以后在后台一编辑就被拒 */
+      assert.ok(images.length<=100,`${row.legacy_id} 有 ${images.length} 张`);
+      assert.equal(new Set(images).size,images.length,`${row.legacy_id} 有重复地址`);
+      /* 封面那一张不能又以 R2 地址的形式混在相册里 */
+      if(source&&source.featured_rel){
+        const again=images.filter(u=>u.startsWith('http')&&decodeURIComponent(new URL(u).pathname).endsWith('/'+source.featured_rel));
+        assert.equal(again.length,0,`${row.legacy_id} 封面照片出现了两次`);
+      }
+      if(!hasGalleries)assert.equal(images.length,source&&source.image?1:0,'没有 galleries.json 时应该只有封面');
+    }
+    /* MARS 那张占位图不该再当封面 —— 有相册的都换成了相册第一张 */
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE images LIKE '%placeholder%'").get().n,0);
+  }finally{db.close();}
+});

@@ -26,6 +26,8 @@ const path = require('node:path');
 const SRC = path.join(__dirname, '..', 'storage', 'legacy-wp');
 const OUT = path.join(__dirname, '..', 'data', 'legacy');
 const MEDIA = path.join(__dirname, '..', 'public', 'media');
+/* scripts/legacy-gallery.js 下到本地的那份相册原图 —— 有的话就从这里拷,不用再走一遍网络 */
+const GALLERY = path.resolve(process.env.TP_GALLERY_DIR || 'D:/thepoint-legacy-media');
 const NEWS_LIMIT = Number(process.env.NEWS_LIMIT || 20);
 
 const read = f => JSON.parse(fs.readFileSync(path.join(SRC, f), 'utf8'));
@@ -193,6 +195,26 @@ function imageFor(mediaId) {
   return `media/${name}.jpg`;
 }
 
+/* 老站有 117 套房的封面是那张 MARS 占位图,但它们其实都有真实相册。
+   拿相册第一张当封面 —— 列表页上一排公司 logo 实在不像话。
+   封面仍然存成本地小图(跟代码一起发布):列表页一屏几十张卡片,
+   每张都从 R2 拉 1.4MB 原图会卡。相册本体才走 R2。 */
+const relOf = url => {
+  try { return decodeURIComponent(new URL(url).pathname).replace(/^\/wp-content\/uploads\//, '').replace(/^\/+/, ''); }
+  catch { return ''; }
+};
+function coverFromGallery(legacyId, gallery) {
+  const first = (gallery || [])[0];
+  if (!first) return '';
+  const rel = relOf(first);
+  if (!rel) return '';
+  const ext = (rel.match(/\.(jpe?g|png|webp|gif|avif)$/i) || [, 'jpg'])[1].toLowerCase().replace('jpeg', 'jpg');
+  const name = `lg-c${legacyId}`;
+  /* 本地已经有原图就拷贝,没有再回老站拿 */
+  wanted.set(name, { url: first, ext, localFile: path.join(GALLERY, rel) });
+  return `media/${name}.jpg`;
+}
+
 /* ---------- 经纪人 ---------- */
 /* 老站的经纪人页面没有电话和邮箱(在 ACF 里),但房源正文开头都写着
    「MARS地产独家房源代理中介:姓名 / 电话 / 邮箱」—— 从那里反查最靠得住。 */
@@ -259,6 +281,13 @@ const properties = rawProps.map(r => {
   const page = pageData[r.id] || {};
   const spec = page.specs || {};
   const price = parsePrice(page.price);
+  /* 封面:原来是 MARS 占位图、而相册里有真照片的,换成相册第一张 */
+  const featured = imageFor(r.featured_media);
+  const useGalleryCover = (!featured || /placeholder/.test(featured)) && (page.gallery || []).length > 0;
+  const cover = useGalleryCover ? (coverFromGallery(r.id, page.gallery) || featured) : featured;
+  const featuredSrc = useGalleryCover
+    ? (page.gallery || [])[0]
+    : ((mediaById.get(r.featured_media) || {}).source_url || '');
   return {
     legacy_id: r.id,
     title,
@@ -273,8 +302,11 @@ const properties = rawProps.map(r => {
     price_label: price.label,
     price_value: price.value,
     description,
-    image: imageFor(r.featured_media),
-    /* 相册先只记数量：图要进仓库，全拿下来是两三百 MB，得单独决策 */
+    image: cover,
+    /* 封面那张在相册里的位置 —— 导入时要把它从相册里去掉,
+       否则详情页第一张和缩略图里会出现同一张照片两次。 */
+    featured_rel: featuredSrc ? relOf(featuredSrc) : '',
+    /* 相册本体走 R2(5.15GB,不进仓库),这里只记张数备查 */
     gallery_count: (page.gallery || []).length,
     agent: propertyAgent.get(r.id) || '',
     published_at: r.date ? r.date.slice(0, 10) : '',
@@ -307,6 +339,7 @@ const news = rawPosts
 async function download() {
   fs.mkdirSync(MEDIA, { recursive: true });
   let got = 0, skipped = 0, failed = 0, bytes = 0;
+  const fresh = [];   /* 本次新拿到的文件名 —— 只有它们需要压缩 */
   const jobs = [...wanted.entries()];
   const run = async () => {
     while (jobs.length) {
@@ -315,6 +348,14 @@ async function download() {
       /* 已经转好的 JPEG 在就跳过 —— 中断之后直接重跑,不会重新下一遍 */
       const done = path.join(MEDIA, `${name}.jpg`);
       if ([dest, done].some(f => fs.existsSync(f) && fs.statSync(f).size > 0)) { skipped++; continue; }
+      /* 相册原图已经在本地了,直接拷,不再跑一遍网络 */
+      const job = wanted.get(name);
+      if (job.localFile && fs.existsSync(job.localFile)) {
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.copyFileSync(job.localFile, dest);
+        got++; bytes += fs.statSync(dest).size; fresh.push(path.basename(dest));
+        continue;
+      }
       let ok = false;
       for (let i = 1; i <= 3 && !ok; i++) {
         try {
@@ -322,7 +363,7 @@ async function download() {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const buf = Buffer.from(await res.arrayBuffer());
           fs.writeFileSync(dest, buf);
-          got++; bytes += buf.length; ok = true;
+          got++; bytes += buf.length; ok = true; fresh.push(path.basename(dest));
         } catch (e) {
           if (i === 3) { failed++; console.log(`  下载失败 ${name}: ${e.message}`); }
           else await new Promise(r => setTimeout(r, 1000 * i));
@@ -333,7 +374,7 @@ async function download() {
   };
   await Promise.all(Array.from({ length: 5 }, run));
   process.stdout.write('\n');
-  return { got, skipped, failed, bytes };
+  return { got, skipped, failed, bytes, fresh };
 }
 
 /* ---------- 统一转 JPEG 并压到 1200px ----------
@@ -343,19 +384,24 @@ const PY_SHRINK = `
 import sys, os, glob
 from PIL import Image
 media = sys.argv[1]
+# 只处理本次新拿到的文件(调用方传进来),外加任何不是 .jpg 的遗留文件
+# —— 后者说明上一次跑到一半断了。
+# 为什么不按「体积大于多少就重压」来判断:那样会让压完仍然偏大的几张每次都被
+# 再压一遍,画质一轮轮往下掉,git 也每次都显示它们改过。
+fresh = set(sys.argv[2:])
 changed = total = 0
 for f in sorted(glob.glob(os.path.join(media, 'lg-*'))):
     stem, ext = os.path.splitext(f)
     jpg = stem + '.jpg'
+    name = os.path.basename(f)
+    need = name in fresh or ext.lower() not in ('.jpg', '.jpeg')
+    if not need:
+        total += os.path.getsize(f); continue
     try:
         im = Image.open(f)
     except Exception as e:
-        print('  跳过(打不开) %s: %s' % (os.path.basename(f), e)); continue
+        print('  跳过(打不开) %s: %s' % (name, e)); continue
     before = os.path.getsize(f)
-    # 已经是 JPEG 且不超过 1200px 的,说明上一次已经转过了 —— 再编码一遍只会掉画质、
-    # 还让 git 把一百多张图全标成「改过」。直接跳过,这一步才是幂等的。
-    if ext.lower() in ('.jpg', '.jpeg') and im.width <= 1200:
-        im.close(); total += before; continue
     if im.mode in ('RGBA', 'LA', 'P'):
         im = im.convert('RGBA')
         flat = Image.new('RGB', im.size, (255, 255, 255))
@@ -376,10 +422,10 @@ for f in sorted(glob.glob(os.path.join(media, 'lg-*'))):
     changed += 1; total += after
 print('CONVERTED %d %d' % (changed, total))
 `;
-function shrink() {
+function shrink(fresh = []) {
   const { spawnSync } = require('node:child_process');
   for (const exe of ['python', 'python3', 'py']) {
-    const r = spawnSync(exe, ['-I', '-c', PY_SHRINK, MEDIA], { encoding: 'utf8' });
+    const r = spawnSync(exe, ['-I', '-c', PY_SHRINK, MEDIA, ...fresh], { encoding: 'utf8' });
     if (r.error || r.status !== 0) continue;
     const out = (r.stdout || '').trim();
     const m = out.match(/CONVERTED (\d+) (\d+)/);
@@ -439,7 +485,7 @@ function reviewList() {
   for (const name of [...wanted.keys()]) if (!used.has(name)) wanted.delete(name);
 
   const img = await download();
-  const small = shrink();
+  const small = shrink(img.fresh);
 
   const write = (name, data) => fs.writeFileSync(path.join(OUT, name), JSON.stringify(data, null, 1), 'utf8');
   write('agents.json', agentList);
@@ -454,7 +500,8 @@ function reviewList() {
   console.log(`  房源        ${properties.length} 套 —— 已售 ${sold},在售 ${properties.length - sold}`);
   console.log(`              有地址 ${properties.filter(p => p.address).length} / 有地区 ${properties.filter(p => p.suburb).length} / 有卧室数 ${properties.filter(p => p.beds != null).length} / 有浴室数 ${properties.filter(p => p.baths != null).length}`);
   console.log(`              有车位 ${properties.filter(p => p.garages != null).length} / 有土地面积 ${properties.filter(p => p.land_area).length} / 有价格标签 ${properties.filter(p => p.price_label).length}(其中真金额 ${properties.filter(p => p.price_value != null).length})`);
-  console.log(`              老站相册共 ${properties.reduce((n, p) => n + p.gallery_count, 0)} 张(暂未下载，图进仓库体积大)`);
+  console.log(`              老站相册共 ${properties.reduce((n, p) => n + p.gallery_count, 0)} 张(走 R2,不进仓库)`);
+  console.log(`              封面改用相册第一张的 ${properties.filter(p => /lg-c\d/.test(p.image)).length} 套,仍用 MARS 占位图的 ${properties.filter(p => /placeholder/.test(p.image)).length} 套`);
   console.log(`  资讯        ${news.length} 条(最近的)`);
   console.log(`  配图        ${wanted.size} 个文件 → public/media/,新下载 ${img.got},已存在 ${img.skipped},失败 ${img.failed}`);
   console.log(`              转 JPEG / 压到 1200px:处理 ${small.converted} 张,整批共 ${(small.bytes / 1048576).toFixed(1)} MB`);
