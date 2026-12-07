@@ -208,6 +208,15 @@ section{position:relative;z-index:1}
 .field input::placeholder{color:var(--ink-3)}
 .search-actions{display:flex;justify-content:flex-end;margin-top:24px}
 
+/* 在售 / 成交往绩 分栏 */
+.markettabs{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:26px;flex-wrap:wrap}
+.markettabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:12px 22px;font-family:var(--sans);font-size:15px;letter-spacing:.02em;color:var(--ink-2);cursor:pointer;display:flex;align-items:baseline;gap:7px}
+.markettabs button b{font-size:12px;font-weight:600;color:var(--ink-3);font-variant-numeric:tabular-nums}
+.markettabs button:hover{color:var(--ink-1)}
+.markettabs button.on{color:var(--accent-deep);border-bottom-color:var(--accent-deep)}
+.markettabs button.on b{color:var(--accent-deep)}
+@media(max-width:560px){.markettabs button{padding:11px 14px;font-size:14px}}
+
 /* toolbar */
 .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:30px;flex-wrap:wrap;gap:16px}
 .toolbar .count{color:var(--ink-2);font-size:15px}

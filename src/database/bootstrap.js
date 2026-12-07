@@ -1,5 +1,6 @@
 'use strict';
 const {hashPassword}=require('../security/passwords');
+const importLegacyContent=require('./legacy-import');
 
 module.exports=function initializeBaseline(db){
 function seed() {
@@ -189,5 +190,9 @@ db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
     console.log(`已写入 ${PROPS.length} 套在售房源`);
   }
 }
+
+/* ---------- 老站内容(房源 / 经纪人 / 近期资讯) ----------
+   放在最后:前面的专家、合作伙伴种子数据先落地,这里才好按姓名合并。 */
+importLegacyContent(db);
 
 };

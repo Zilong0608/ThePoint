@@ -273,6 +273,10 @@
     /* 默认用网格:房源不多时一上来就是半屏地图 + 挤成一条的卡片,很难看。
        地图仍在,点「地图找房」一下就到。 */
     let selectedView=['map','grid','list'].includes(param('view'))?param('view'):'grid',mapController,mapStarting,loadEpoch=0;
+    /* 在售 / 成交往绩。默认只看在售 —— 老站搬过来 177 套已成交，
+       不分栈的话一进页面满屏都是卖掉的房子，客户会以为这站是个档案馆。 */
+    const marketTabs=$('#market-tabs');
+    let market=['available','sold',''].includes(param('market'))?param('market'):'available';
     let mapData=null;
     async function ensureMap(){
       if(mapController)return mapController;
@@ -357,6 +361,7 @@
       const q = {};
       new FormData(form).forEach((v, k) => { if (v) q[k] = v; });
       if (sortSel && sortSel.value) q.sort = sortSel.value;
+      if (market) q.market = market;
       return q;
     }
     async function load(reset) {
@@ -369,7 +374,10 @@
       const html = data.items.map(propCard).join('');
       if (reset) grid.innerHTML = html || `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:60px 0">${en ? 'No homes match your search.' : '暂无符合条件的房源'}</p>`;
       else grid.insertAdjacentHTML('beforeend', html);
-      if (countEl) countEl.innerHTML = en ? `<b>${data.total}</b> curated homes` : `共 <b>${data.total}</b> 套臻选房源`;
+      paintTabCounts(data.groups);
+      if (countEl) countEl.innerHTML = market === 'sold'
+        ? (en ? `<b>${data.total}</b> homes sold` : `已成交 <b>${data.total}</b> 套`)
+        : (en ? `<b>${data.total}</b> curated homes` : `共 <b>${data.total}</b> 套臻选房源`);
       if (moreBtn) moreBtn.style.display = pageNo * data.limit < data.total ? '' : 'none';
     }
     form.addEventListener('submit', async e => {
@@ -386,6 +394,30 @@
         if(priceNote)priceNote.textContent=rent ? (en?'Compare rentals within the selected weekly or monthly period.':'出租房源会按所选租金周期筛选，避免混合比较周租和月租。') : (en?'Prices in NZD. Choose a listing purpose before comparing prices.':'价格单位为 NZD；请先选择出售或出租再比较价格。');
       };
       use.addEventListener('change',updatePurpose);updatePurpose();
+    }
+    /* 分栈：标签上带数量，点一下换一类。数量来自接口，筛选条件变了会跟着变。 */
+    if (marketTabs) {
+      const LABEL = { available: en ? 'Available' : '在售房源', sold: en ? 'Sold' : '成交往绩', '': en ? 'All' : '全部' };
+      $$('button', marketTabs).forEach(b => {
+        b.firstChild.textContent = LABEL[b.dataset.market];
+        b.classList.toggle('on', b.dataset.market === market);
+        b.setAttribute('aria-selected', String(b.dataset.market === market));
+        b.addEventListener('click', e => {
+          e.preventDefault();
+          if (b.dataset.market === market) return;
+          market = b.dataset.market;
+          $$('button', marketTabs).forEach(x => {
+            x.classList.toggle('on', x === b);
+            x.setAttribute('aria-selected', String(x === b));
+          });
+          load(true);
+        });
+      });
+    }
+    function paintTabCounts(groups) {
+      if (!marketTabs || !groups) return;
+      const n = { available: groups.available, sold: groups.sold, '': groups.available + groups.sold };
+      $$('button', marketTabs).forEach(b => { $('b', b).textContent = n[b.dataset.market]; });
     }
     if (sortSel) sortSel.addEventListener('change', () => load(true));
     if (moreBtn) moreBtn.addEventListener('click', e => { e.preventDefault(); pageNo++; load(false); });
@@ -558,10 +590,18 @@
       </div>` : ''}
       <div class="ex-section">
         <p class="eyebrow line">Listings</p>
-        <h2 class="section-title">TA 的在售房源 <span style="color:var(--ink-3);font-size:60%">共 ${a.properties.length} 套</span></h2>
+        <h2 class="section-title">${TP.lang === 'en' ? 'Current listings' : 'TA 的在售房源'} <span style="color:var(--ink-3);font-size:60%">${TP.lang === 'en' ? a.properties.length : '共 ' + a.properties.length + ' 套'}</span></h2>
         <div class="divider"></div>
-        <div class="lgrid">${a.properties.length ? a.properties.map(propCard).join('') : '<p style="grid-column:1/-1;color:var(--ink-3);padding:30px 0">暂无在售房源</p>'}</div>
+        <div class="lgrid">${a.properties.length ? a.properties.map(propCard).join('') : `<p style="grid-column:1/-1;color:var(--ink-3);padding:30px 0">${TP.lang === 'en' ? 'No homes currently listed.' : '暂无在售房源'}</p>`}</div>
       </div>
+      ${(a.sold && a.sold.length) ? `
+      <!-- 成交往绩：卖掉过哪些房子，比现在在卖哪些更能说明问题 -->
+      <div class="ex-section">
+        <p class="eyebrow line">Sold</p>
+        <h2 class="section-title">${TP.lang === 'en' ? 'Sold portfolio' : 'TA 的成交往绩'} <span style="color:var(--ink-3);font-size:60%">${TP.lang === 'en' ? a.sold.length : '共 ' + a.sold.length + ' 套'}</span></h2>
+        <div class="divider"></div>
+        <div class="lgrid">${a.sold.map(propCard).join('')}</div>
+      </div>` : ''}
       <div class="ex-section pd-enquiry" style="max-width:640px">
         <h4>给 ${esc(a.name)} 留言</h4>
         <form data-api="/api/enquiries" data-intent-button>

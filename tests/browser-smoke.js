@@ -210,7 +210,10 @@ async function poll(fn){let last;for(let i=0;i<120;i++){try{const value=await fn
   await poll(()=>evaluate("document.querySelectorAll('.stat-card').length>0"));
   await evaluate("document.querySelector('[data-tab=media]').click()");
   await poll(()=>evaluate("document.querySelectorAll('.media-item').length>0"));
-  assert.equal(await evaluate("document.querySelectorAll('.media-item').length"),24);
+  /* 媒体库列的是 public/media 里的图,数量跟着内容走(老站搬过来之后有一百多张),
+     所以这里按磁盘上实际有多少张来比,不写死数字。接口一次最多返回 200 条。 */
+  const onDisk=fs.readdirSync(path.join(root,'public','media')).filter(f=>/\.(?:jpe?g|png|webp|gif|avif)$/i.test(f)).length;
+  assert.equal(await evaluate("document.querySelectorAll('.media-item').length"),Math.min(onDisk,200));
   await capture('05-media-library');
   await send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'),true);

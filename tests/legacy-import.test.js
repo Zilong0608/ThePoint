@@ -1,0 +1,138 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const express=require('express');
+const {DatabaseSync}=require('node:sqlite');
+const initializeSchema=require('../src/database/schema');
+const initializeBaseline=require('../src/database/bootstrap');
+const registerPropertyRoutes=require('../src/routes/properties');
+
+const boot=db=>{initializeSchema(db);initializeBaseline(db);};
+
+/* 把房源路由挂到一个最小的 express 上,不用起整个 server */
+function mount(db){
+  const app=express();
+  const parseProp=row=>{
+    let images=[];try{images=JSON.parse(row.images||'[]');}catch(_){}
+    return {...row,images,cover:images[0]||''};
+  };
+  registerPropertyRoutes({app,db,requireAuth:(q,s,n)=>n(),requireUser:(q,s,n)=>n(),geocode:async()=>[],parseProp});
+  return app;
+}
+async function listen(app){
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(r=>server.once('listening',r));
+  return {base:'http://127.0.0.1:'+server.address().port,close:()=>new Promise(r=>server.close(r))};
+}
+const get=async(base,route)=>{const res=await fetch(base+route);return {status:res.status,data:await res.json()};};
+
+test('老站内容随部署写入:房源分成在售与成交往绩,经纪人按姓名合并',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const n=s=>db.prepare(s).get().n;
+    /* 房源:绝大多数是老站搬来的成交记录,不能跟在售混为一谈 */
+    assert.ok(n("SELECT COUNT(*) n FROM properties WHERE legacy_id IS NOT NULL")>200);
+    assert.ok(n("SELECT COUNT(*) n FROM properties WHERE status='已售'")>150);
+    assert.ok(n("SELECT COUNT(*) n FROM properties WHERE status='在售'")>=50);
+    /* 状态只能落在前台认得的那几个值上 */
+    assert.deepEqual(db.prepare('SELECT DISTINCT status s FROM properties ORDER BY s').all().map(r=>r.s),['在售','已售']);
+    /* 成交记录的标题不该还留着【已售】前缀 —— 状态已经由徽章显示了 */
+    assert.equal(n("SELECT COUNT(*) n FROM properties WHERE title LIKE '【已售】%' OR title LIKE '【Sold】%'"),0);
+    /* 上架时间要按老站的原始日期,否则「最新上架」全是部署那一天 */
+    assert.ok(n("SELECT COUNT(*) n FROM properties WHERE legacy_id IS NOT NULL AND created_at < '2026-01-01'")>100);
+
+    /* 配图一律是随代码发布的 public/media,不依赖持久化磁盘,也不再外链老站服务器 */
+    const images=db.prepare("SELECT images FROM properties WHERE legacy_id IS NOT NULL").all()
+      .flatMap(r=>JSON.parse(r.images));
+    assert.ok(images.length>150);
+    for(const p of images)assert.match(p,/^media\/[\w.-]+$/,p);
+
+    /* 经纪人:老站那批进来了,后台原有的那几位按姓名合并,不重复 */
+    assert.ok(n('SELECT COUNT(*) n FROM agents')>=15);
+    for(const name of ['Matty Ma','Judy Cao','Shawn Ma','Celia Wang','Nik Butler'])
+      assert.equal(n(`SELECT COUNT(*) n FROM agents WHERE name='${name}'`),1,name);
+    const matty=db.prepare("SELECT phone,email,photo FROM agents WHERE name='Matty Ma'").get();
+    assert.match(matty.phone,/\d/);assert.match(matty.email,/@/);assert.match(matty.photo,/^media\//);
+    /* 姑姑自己填过的内容不能被老站数据覆盖 */
+    assert.equal(db.prepare("SELECT phone FROM agents WHERE name='Nik Butler'").get().phone,'022 460 5080');
+
+    /* 资讯只搬最近的 20 条 */
+    assert.equal(n('SELECT COUNT(*) n FROM news WHERE legacy_id IS NOT NULL'),20);
+    assert.equal(n("SELECT COUNT(*) n FROM news WHERE content_format!='plain'"),0);
+
+    /* 首页三格换成老站最近上架的在售房源,不再是搭页面时的占位内容 */
+    const featured=db.prepare("SELECT legacy_id,status FROM properties WHERE featured=1").all();
+    assert.equal(featured.length,3);
+    for(const f of featured){assert.ok(f.legacy_id);assert.equal(f.status,'在售');}
+  }finally{db.close();}
+});
+
+test('老站内容只导一次:后台删掉的不会被下次部署塞回来',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    boot(db);
+    const before=db.prepare('SELECT COUNT(*) n FROM properties').get().n;
+    const victim=db.prepare('SELECT id FROM properties WHERE legacy_id IS NOT NULL LIMIT 1').get().id;
+    db.prepare('DELETE FROM properties WHERE id=?').run(victim);
+    db.prepare("UPDATE properties SET status='下架' WHERE legacy_id IS NOT NULL AND id!=?").run(victim);
+    db.prepare('DELETE FROM news').run();
+    initializeBaseline(db);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM properties').get().n,before-1,'删掉的房源复活了');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM news').get().n,0,'删掉的资讯复活了');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE legacy_id IS NOT NULL AND status!='下架'").get().n,0,'改过的状态被改回去了');
+  }finally{db.close();}
+});
+
+test('房源接口按在售 / 成交往绩分栏,并给出两栏各自的数量',async()=>{
+  const db=new DatabaseSync(':memory:');
+  let server;
+  try{
+    boot(db);
+    server=await listen(mount(db));
+    const {base}=server;
+
+    const all=await get(base,'/api/properties?limit=1');
+    assert.equal(all.status,200);
+    assert.ok(all.data.groups.available>0&&all.data.groups.sold>0);
+    assert.equal(all.data.total,all.data.groups.available+all.data.groups.sold);
+
+    const live=await get(base,'/api/properties?market=available&limit=48');
+    assert.equal(live.data.total,all.data.groups.available);
+    for(const p of live.data.items)assert.equal(p.status,'在售');
+
+    const sold=await get(base,'/api/properties?market=sold&limit=48');
+    assert.equal(sold.data.total,all.data.groups.sold);
+    for(const p of sold.data.items)assert.equal(p.status,'已售');
+
+    /* 标签上的数量要跟着其他筛选条件走,不能一直显示全站总数 */
+    const albany=await get(base,'/api/properties?market=sold&suburb=Albany&limit=1');
+    assert.ok(albany.data.groups.sold<all.data.groups.sold);
+    assert.equal(albany.data.total,albany.data.groups.sold);
+    assert.ok(albany.data.groups.available<=all.data.groups.available);
+
+    /* 地图视图同样分栏 */
+    const map=await get(base,'/api/properties?market=sold&view=map');
+    assert.equal(map.status,200);assert.ok(map.data.groups);
+
+    /* 乱传的分类直接拒掉,不要静默当成全部 */
+    assert.equal((await get(base,'/api/properties?market=whatever')).status,400);
+  }finally{if(server)await server.close();db.close();}
+});
+
+test('专家主页把在售与成交往绩分开给前端',async()=>{
+  const db=new DatabaseSync(':memory:');
+  let server;
+  try{
+    boot(db);
+    const agent=db.prepare(`SELECT agent_id id FROM properties WHERE agent_id IS NOT NULL AND status='已售'
+      GROUP BY agent_id ORDER BY COUNT(*) DESC LIMIT 1`).get();
+    server=await listen(mount(db));
+    const {data}=await get(server.base,'/api/agents/'+agent.id);
+    assert.ok(data.sold.length>0,'没有成交往绩');
+    for(const p of data.sold)assert.equal(p.status,'已售');
+    for(const p of data.properties)assert.equal(p.status,'在售');
+    /* 卖掉的房子不能混进在售列表,客户会以为还能买 */
+    const live=new Set(data.properties.map(p=>p.id));
+    for(const p of data.sold)assert.ok(!live.has(p.id));
+  }finally{if(server)await server.close();db.close();}
+});

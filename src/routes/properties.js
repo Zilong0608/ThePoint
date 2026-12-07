@@ -43,16 +43,28 @@ app.get('/api/properties', (req, res) => {
   const order = sorts[q.sort] || sorts['new'];
   const page = Math.max(1, Number(q.page) || 1);
   const limit = Math.max(1, Math.min(48, Number(q.limit) || 12));
+  /* 在售 / 成交往绩 —— 老站搬过来 177 套已成交,跟在售混在一张列表里就没法看了。
+     available = 还能买能租;sold = 成交记录(MARS 的往绩,其实比在售清单更有说服力)。
+     跟 status 分开两个参数:status 精确到某一个值,market 是这两大类。
+     这一条不进 where,而是单独拼 —— 下面要在「其余筛选条件相同」的前提下分别数两类的数量,
+     标签上才能显示「Albany:在售 4 / 成交 45」而不是全站总数。 */
+  const GROUPS = { available: ['在售', '在租'], sold: ['已售', '已租'] };
+  if (q.market && !GROUPS[q.market]) return res.status(400).json({ error: '无效房源分类' });
+  const inList = n => `status IN (${Array(n).fill('?').join(',')})`;
+  const countBy = list => db.prepare(`SELECT COUNT(*) c FROM properties WHERE ${where.join(' AND ')} AND ${inList(list.length)}`)
+    .get(...args, ...list).c;
+  const groups = { available: countBy(GROUPS.available), sold: countBy(GROUPS.sold) };
+  if (q.market) { where.push(inList(GROUPS[q.market].length)); args.push(...GROUPS[q.market]); }
   const total = db.prepare(`SELECT COUNT(*) c FROM properties WHERE ${where.join(' AND ')}`).get(...args).c;
   if(q.view==='map'){
     const located='latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180';
     const mapped=db.prepare(`SELECT COUNT(*) c FROM properties WHERE ${where.join(' AND ')} AND ${located}`).get(...args).c;
     const rows=db.prepare(`SELECT id,title,title_en,address,suburb,city,status,listing_kind,rent_period,price_label,price_value,images,beds,baths,garages,latitude,longitude FROM properties WHERE ${where.join(' AND ')} AND ${located} ORDER BY ${order} LIMIT 1000`).all(...args);
-    res.json({total,mapped,unmapped:total-mapped,truncated:mapped>rows.length,items:rows.map(parseProp)});return;
+    res.json({total,groups,mapped,unmapped:total-mapped,truncated:mapped>rows.length,items:rows.map(parseProp)});return;
   }
   const rows = db.prepare(`SELECT * FROM properties WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ? OFFSET ?`)
     .all(...args, limit, (page - 1) * limit);
-  res.json({ total, page, limit, items: rows.map(parseProp) });
+  res.json({ total, groups, page, limit, items: rows.map(parseProp) });
 });
 app.get('/api/properties/:id', (req, res) => {
   const row = db.prepare("SELECT * FROM properties WHERE id=? AND status != '下架'").get(Number(req.params.id));
@@ -87,10 +99,13 @@ app.get('/api/agents', (req, res) => {
 app.get('/api/agents/:id', (req, res) => {
   const a = db.prepare('SELECT id,name,category,email,phone,wechat,photo,bio,channel_url FROM agents WHERE id=? AND visible=1').get(Number(req.params.id));
   if (!a) return res.status(404).json({ error: '专家不存在' });
-  const props = db.prepare("SELECT * FROM properties WHERE agent_id=? AND status != '下架' ORDER BY id DESC").all(a.id);
+  /* 在售和成交往绩分开给前端:一位经纪人名下可能有几十套已成交,
+     跟在售的混在一个列表里,客户会以为那些还能买。 */
+  const props = db.prepare("SELECT * FROM properties WHERE agent_id=? AND status IN ('在售','在租') ORDER BY id DESC").all(a.id);
+  const sold = db.prepare("SELECT * FROM properties WHERE agent_id=? AND status IN ('已售','已租') ORDER BY created_at DESC, id DESC").all(a.id);
   /* 这位经纪人名下的视频 */
   const videos = db.prepare('SELECT id,title,title_en,video_id,cover,published_at FROM videos WHERE agent_id=? AND visible=1 ORDER BY sort_order,id DESC').all(a.id);
-  res.json({ ...a, properties: props.map(parseProp), videos });
+  res.json({ ...a, properties: props.map(parseProp), sold: sold.map(parseProp), videos });
 });
 
 };

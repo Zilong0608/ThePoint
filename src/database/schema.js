@@ -386,6 +386,8 @@ CREATE INDEX IF NOT EXISTS idx_content_versions ON content_versions(kind,ref_id,
        下次部署不会再给关回去。 */
     db.prepare("UPDATE sections SET home_visible=0 WHERE slug='trades'").run();
   }
+  /* 老站搬过来的记录留个出处,便于日后对账;本站自己新建的为空。 */
+  for (const table of ['properties', 'agents', 'news']) addCol(table, 'legacy_id', 'INTEGER');
   addCol('admins','role',"TEXT DEFAULT 'admin'");
   addCol('admins','status',"TEXT DEFAULT 'active'");
   db.exec("UPDATE properties SET updated_at=created_at WHERE updated_at='' OR updated_at IS NULL");
