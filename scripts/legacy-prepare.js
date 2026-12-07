@@ -168,6 +168,20 @@ const pageData = (() => {
   return JSON.parse(fs.readFileSync(f, 'utf8'));
 })();
 
+/* 英文译文。单独一个文件,因为这个脚本会重新生成 properties.json / news.json,
+   译文混在里面每跑一次就没了。没有这个文件也能跑,只是英文站退回显示城区名。 */
+const translations = (() => {
+  const f = path.join(__dirname, '..', 'data', 'legacy', 'translations.json');
+  if (!fs.existsSync(f)) return { properties: {}, news: {} };
+  try {
+    const t = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return { properties: t.properties || {}, news: t.news || {} };
+  } catch (e) {
+    console.log(`translations.json 读取失败,这次不带英文:${e.message}`);
+    return { properties: {}, news: {} };
+  }
+})();
+
 const rawProps = read('properties.json');
 const rawAgents = read('agents.json');
 const rawPosts = read('posts.json');
@@ -302,6 +316,8 @@ const properties = rawProps.map(r => {
     price_label: price.label,
     price_value: price.value,
     description,
+    title_en: (translations.properties[r.id] || {}).title_en || '',
+    description_en: (translations.properties[r.id] || {}).description_en || '',
     image: cover,
     /* 封面那张在相册里的位置 —— 导入时要把它从相册里去掉,
        否则详情页第一张和缩略图里会出现同一张照片两次。 */
@@ -323,11 +339,15 @@ const news = rawPosts
   .slice(0, NEWS_LIMIT)
   .map(p => {
     const content = toText(p.content && p.content.rendered);
+    const tr = translations.news[p.id] || {};
     return {
       legacy_id: p.id,
       title: oneLine(decode(p.title.rendered)),
       excerpt: oneLine(toText(p.excerpt && p.excerpt.rendered)).slice(0, 200),
       content,
+      title_en: tr.title_en || '',
+      excerpt_en: tr.excerpt_en || '',
+      content_en: tr.content_en || '',
       image: imageFor(p.featured_media),
       published_at: p.date ? p.date.replace('T', ' ').slice(0, 19) : '',
       source_note: '原载于 thepoint.co.nz',
@@ -502,7 +522,8 @@ function reviewList() {
   console.log(`              有车位 ${properties.filter(p => p.garages != null).length} / 有土地面积 ${properties.filter(p => p.land_area).length} / 有价格标签 ${properties.filter(p => p.price_label).length}(其中真金额 ${properties.filter(p => p.price_value != null).length})`);
   console.log(`              老站相册共 ${properties.reduce((n, p) => n + p.gallery_count, 0)} 张(走 R2,不进仓库)`);
   console.log(`              封面改用相册第一张的 ${properties.filter(p => /lg-c\d/.test(p.image)).length} 套,仍用 MARS 占位图的 ${properties.filter(p => /placeholder/.test(p.image)).length} 套`);
-  console.log(`  资讯        ${news.length} 条(最近的)`);
+  console.log(`  资讯        ${news.length} 条(最近的),有英文的 ${news.filter(n => n.title_en).length} 条`);
+  console.log(`  英文         房源标题 ${properties.filter(p => p.title_en).length}/${properties.length},房源描述 ${properties.filter(p => p.description_en).length}/${properties.length}`);
   console.log(`  配图        ${wanted.size} 个文件 → public/media/,新下载 ${img.got},已存在 ${img.skipped},失败 ${img.failed}`);
   console.log(`              转 JPEG / 压到 1200px:处理 ${small.converted} 张,整批共 ${(small.bytes / 1048576).toFixed(1)} MB`);
   console.log(`\n待人工核对清单:data/legacy/REVIEW.md`);

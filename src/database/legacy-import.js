@@ -99,11 +99,11 @@ module.exports = function importLegacyContent(db) {
       ? (db.prepare('SELECT id FROM agents WHERE name=? ORDER BY id LIMIT 1').get(name) || {}).id || null
       : null;
     const insert = db.prepare(`INSERT INTO properties
-      (title,address,suburb,city,type,status,listing_kind,rent_period,price_label,price_value,
-       beds,baths,garages,land_area,description,images,floorplans,agent_id,featured,
+      (title,title_en,address,suburb,city,type,status,listing_kind,rent_period,price_label,price_value,
+       beds,baths,garages,land_area,description,description_en,images,floorplans,agent_id,featured,
        legacy_id,created_at,updated_at)
-      VALUES (?,?,?,'Auckland',?,?,'sale','week',?,?,
-       ?,?,?,?,?,?,'[]',?,0,?,?,?)`);
+      VALUES (?,?,?,?,'Auckland',?,?,'sale','week',?,?,
+       ?,?,?,?,?,?,?,'[]',?,0,?,?,?)`);
     const galleries = loadGalleries();
     /* 封面 + 相册。封面是随代码发布的小图(列表页一屏几十张,要快),
        相册是 R2 上的原图。相册里那张跟封面同源的要去掉,否则详情页会出现两张一样的。
@@ -128,9 +128,9 @@ module.exports = function importLegacyContent(db) {
       /* 老站大多没填价格,那一栏空着 —— 前台会显示「价格待询」。
          写了的基本是「议价」「拍卖」,只有十几套是真金额。 */
       const images = imagesFor(p);
-      insert.run(p.title, p.address, p.suburb, p.type, p.status,
+      insert.run(p.title, p.title_en || '', p.address, p.suburb, p.type, p.status,
         p.price_label || '价格待询', p.price_value ?? null,
-        p.beds, p.baths, p.garages, p.land_area, p.description,
+        p.beds, p.baths, p.garages, p.land_area, p.description, p.description_en || '',
         JSON.stringify(images), agentId(p.agent),
         p.legacy_id, stamp, stamp);
       added++;
@@ -157,12 +157,13 @@ module.exports = function importLegacyContent(db) {
   /* ---------- 资讯:只搬最近的 20 条 ---------- */
   {
     const insert = db.prepare(`INSERT INTO news
-      (title,source_note,excerpt,content,content_format,image,published_at,legacy_id,visible)
-      VALUES (?,?,?,?,'plain',?,?,?,1)`);
+      (title,title_en,source_note,excerpt,excerpt_en,content,content_en,content_format,image,published_at,legacy_id,visible)
+      VALUES (?,?,?,?,?,?,?,'plain',?,?,?,1)`);
     let added = 0;
     for (const n of news.slice().reverse()) {
       if (db.prepare('SELECT id FROM news WHERE title=? LIMIT 1').get(n.title)) continue;
-      insert.run(n.title, n.source_note, n.excerpt, n.content, n.image, n.published_at || null, n.legacy_id);
+      insert.run(n.title, n.title_en || '', n.source_note, n.excerpt, n.excerpt_en || '',
+        n.content, n.content_en || '', n.image, n.published_at || null, n.legacy_id);
       added++;
     }
     if (added) done.push(`资讯 新增 ${added} 条`);
