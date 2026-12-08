@@ -375,3 +375,25 @@ test('分类标签在英文站上不留中文',()=>{
   for(const m of app.matchAll(/data\.categories\.map\(c =>[\s\S]{0,160}?<\/button>/g))
     assert.match(m[0],/agentCat\(c\)/,'接口返回的分类标签没套 agentCat,英文站上会是中文');
 });
+
+test('咨询窗口只在对应分类下出现,别的板块不留空框',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const pub=path.join(__dirname,'..','public');
+  const css=fs.readFileSync(path.join(pub,'assets','css','styles.css'),'utf8');
+  const app=fs.readFileSync(path.join(pub,'assets','js','app.js'),'utf8');
+
+  /* JS 用 hidden 收起这个窗口,但 .sec-cta 自己写了 display:flex,
+     会压过浏览器默认的 [hidden]{display:none} —— 结果集市、招聘这些
+     没有咨询窗口的板块上,照样画出一个 86px 高、里面全空的框。 */
+  assert.match(css,/\.sec-cta\[hidden\]\s*\{[^}]*display:\s*none/,
+    '.sec-cta[hidden] 没有 display:none,没有咨询窗口的板块会留一个空框');
+
+  /* 窗口挂在分类上,不是挂在板块上:
+     顾问板块的「全部」「会计」「税务」都不该出现移民咨询。 */
+  const fn=app.match(/function paintEnquiry\(\)[\s\S]*?\n    \}/);
+  assert.ok(fn,'找不到 paintEnquiry');
+  assert.match(fn[0],/const show = !!eqCatId && cat === eqCatId;/,
+    '咨询窗口的显示条件被改了 —— 它只应该在对应分类下出现');
+  assert.doesNotMatch(fn[0],/!cat \|\|/,'「全部」下又把咨询窗口放出来了');
+});

@@ -1381,7 +1381,11 @@
     function paintEnquiry() {
       if (!eqBox) return;
       if (!eqTopic) { eqBox.hidden = true; return; }
-      const show = !cat || (eqCatId && cat === eqCatId);
+      /* 只在对应的那个分类下出现:移民咨询挂在「移民」,留学咨询挂在「留学」。
+         原来「全部」下也显示,但「全部」是整个板块的入口 —— 一进顾问板块
+         就压着一大块移民咨询,对来找会计、律师的人是干扰。
+         找不到对应分类(后台把分类改名或删了)就整个不显示,不留空框。 */
+      const show = !!eqCatId && cat === eqCatId;
       eqBox.hidden = !show;
       if (!show) return;
       const en = TP.lang === 'en';

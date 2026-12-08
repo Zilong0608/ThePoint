@@ -398,6 +398,9 @@ section{position:relative;z-index:1}
 .sec-cta h3{font-family:var(--serif);font-size:22px;margin:0 0 6px}
 .sec-cta p{margin:0;color:var(--ink-2);font-size:14.5px;line-height:1.8;max-width:56ch}
 .sec-cta .btn{flex-shrink:0}
+/* display:flex 会压过浏览器自带的 [hidden]{display:none} —— 不补这一条,
+   JS 把 hidden 设上了,集市、招聘这些没有咨询窗口的板块照样画出一个空框。 */
+.sec-cta[hidden]{display:none}
 @media(max-width:620px){.sec-cta{padding:22px}.sec-cta .btn{width:100%;text-align:center}}
 
 /* 专项咨询窗口 */
