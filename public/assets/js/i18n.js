@@ -38,7 +38,7 @@
     approved: ['已发布', 'Published'],
     rejected: ['未通过', 'Declined'],
     offline: ['已下架', 'Offline'],
-    status_market: ['二手闲置', 'Marketplace'],
+    status_market: ['高货闲置', 'Marketplace'],
     status_service: ['服务', 'Service'],
     status_update: ['动态', 'Update'],
     status_event: ['活动', 'Event'],

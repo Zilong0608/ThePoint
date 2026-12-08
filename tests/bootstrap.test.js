@@ -15,13 +15,15 @@ test('normal startup creates taxonomy and administrator without demo business co
     // 资讯里的内容全部来自老站搬迁(有 legacy_id),没有凭空造的示例文章
     assert.equal(db.prepare('SELECT COUNT(*) n FROM news WHERE legacy_id IS NULL').get().n,0);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM admins').get().n,1);
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n,10);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n,11);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM sections WHERE slug='trades'").get().n,1);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM sections WHERE slug='gossip'").get().n,1);
     const categories=db.prepare('SELECT COUNT(*) n FROM categories').get().n;
     boot(db);
     // 二次启动必须幂等:板块与分类都不能被重复插入
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n,10);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections').get().n,11);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM sections WHERE slug='trades'").get().n,1);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM sections WHERE slug='gossip'").get().n,1);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM categories').get().n,categories);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM admins').get().n,1);
   }finally{db.close();}
@@ -113,13 +115,14 @@ test('库里已有自己的内容时,一条种子都不写',()=>{
   }finally{db.close();}
 });
 
-test('工种服务不占首页九域,后台打开后下次部署不会关回去', () => {
+test('工种服务不占首页宫格,后台打开后下次部署不会关回去', () => {
   const db = new DatabaseSync(':memory:');
   try {
     boot(db);
     assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='trades'").get().h, 0);
-    // 首页仍是九格,板块本身没有下架
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections WHERE visible=1 AND home_visible=1').get().n, 9);
+    // 工种服务之外的板块都上首页,它自己没有下架
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM sections WHERE visible=1 AND home_visible=1').get().n,
+      db.prepare('SELECT COUNT(*) n FROM sections WHERE visible=1').get().n - 1);
     assert.equal(db.prepare("SELECT visible v FROM sections WHERE slug='trades'").get().v, 1);
     db.prepare("UPDATE sections SET home_visible=1 WHERE slug='trades'").run();
     boot(db);
@@ -139,5 +142,49 @@ test('老库升级:新增 home_visible 列时,只把工种服务收出首页', (
     initializeSchema(db);
     assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='trades'").get().h, 0);
     assert.equal(db.prepare("SELECT home_visible h FROM sections WHERE slug='property'").get().h, 1, '别的板块被误伤');
+  } finally { db.close(); }
+});
+
+test('老库一次性改名:集市→当市、同城→同城Dating互助,姑姑改过的不动', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    boot(db);
+    // 刚建好的库:改名已经随种子落地
+    const sec = s => db.prepare('SELECT * FROM sections WHERE slug=?').get(s);
+    assert.equal(sec('market').name_zh, '当市');
+    assert.equal(sec('market').tagline_zh, '高货闲置与车辆,物尽其用');
+    assert.equal(sec('local').name_zh, '同城Dating互助');
+    assert.equal(sec('career').tagline_zh, '好工作与好人才,伯乐与马');
+    assert.equal(sec('culture').tagline_zh, '中英双语,中医内容');
+    assert.equal(sec('gossip').name_zh, '八卦');
+    // 八卦下面得有分类,不然板块页只有一个「全部」
+    assert.ok(db.prepare('SELECT COUNT(*) n FROM categories WHERE section_id=?').get(sec('gossip').id).n >= 3);
+    // 同城新开的交友、互助排在活动前面
+    const cats = db.prepare('SELECT name_zh FROM categories WHERE section_id=? ORDER BY sort_order').all(sec('local').id).map(c => c.name_zh);
+    assert.deepEqual(cats.slice(0, 2), ['交友', '互助']);
+  } finally { db.close(); }
+});
+
+test('老库一次性改名:后台已经自己改过的文案不覆盖', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    initializeSchema(db);
+    // 模拟线上那张还没改名的库
+    db.prepare(`INSERT INTO sections (slug,name_zh,name_en,tagline_zh,tagline_en,sort_order)
+      VALUES ('market','集市','Market','二手闲置与车辆,物尽其用','Marketplace & motors',5)`).run();
+    db.prepare(`INSERT INTO sections (slug,name_zh,name_en,tagline_zh,tagline_en,sort_order)
+      VALUES ('local','同城','Local','活动资讯,同城相聚','Events & city news',6)`).run();
+    // 这一条姑姑已经在后台自己写过了,一次性改名不该碰
+    db.prepare(`INSERT INTO sections (slug,name_zh,name_en,tagline_zh,tagline_en,sort_order)
+      VALUES ('culture','文化','Culture','姑姑自己写的副标题','Her own words',9)`).run();
+    initializeBaseline(db);
+    const sec = s => db.prepare('SELECT * FROM sections WHERE slug=?').get(s);
+    assert.equal(sec('market').name_zh, '当市');
+    assert.equal(sec('local').name_zh, '同城Dating互助');
+    assert.equal(sec('culture').tagline_zh, '姑姑自己写的副标题', '后台写过的文案被部署改掉了');
+    // 跑第二遍:标记已经记下,再把名字改回去也不会被重新覆盖
+    db.prepare("UPDATE sections SET name_zh='市集' WHERE slug='market'").run();
+    initializeBaseline(db);
+    assert.equal(sec('market').name_zh, '市集', '一次性改名跑了第二遍');
   } finally { db.close(); }
 });

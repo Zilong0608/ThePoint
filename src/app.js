@@ -350,7 +350,7 @@ app.post('/api/auth/register', (req, res) => {
   notify(info.lastInsertRowid, {
     type: 'system',
     title_zh: '欢迎来到一点', title_en: 'Welcome to The Point',
-    body_zh: '您现在可以在「集市」发布二手闲置;商家与顾问可申请入驻,获得专属主页。',
+    body_zh: '您现在可以在「当市」发布高货闲置;商家与顾问可申请入驻,获得专属主页。',
     body_en: 'You can now post in the Marketplace. Businesses and advisors may apply to become a provider.',
     link: 'join.html'
   });
@@ -1055,7 +1055,7 @@ function pickPostBody(b) {
   }
   return out;
 }
-const USER_POST_TYPES = ['market'];                                    // 普通用户:二手闲置
+const USER_POST_TYPES = ['market'];                                    // 普通用户:高货闲置
 const VENDOR_POST_TYPES = ['market', 'service', 'update', 'event', 'job']; // 入驻方:服务/动态/活动/招聘
 function allowedTypes(userId) {
   const v = vendorOf(userId);
@@ -1066,7 +1066,7 @@ function validatePost(data, userId) {
   if (!allowedTypes(userId).includes(data.type)) return '当前身份不能发布该类型内容';
   const section = db.prepare('SELECT * FROM sections WHERE id=? AND visible=1').get(data.section_id);
   if (!section) return '请选择有效板块';
-  if (section.slug === 'news' || (data.type === 'market' && section.slug !== 'market')) return '二手闲置只能发布到集市，资讯由官方发布';
+  if (section.slug === 'news' || (data.type === 'market' && section.slug !== 'market')) return '高货闲置只能发布到当市，资讯由官方发布';
   if (data.category_id && !db.prepare('SELECT id FROM categories WHERE id=? AND section_id=? AND visible=1').get(data.category_id,data.section_id)) return '分类不属于所选板块';
   return null;
 }

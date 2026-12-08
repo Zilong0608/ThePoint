@@ -1341,7 +1341,8 @@
     career: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=2000&q=80',    // 极简办公
     culture: 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?auto=format&fit=crop&w=2000&q=80',   // 图书馆书墙
     news: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=2000&q=80',      // 报纸
-    trades: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=2000&q=80'     // 师傅实地作业(洗窗/水电/建筑)
+    trades: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?auto=format&fit=crop&w=2000&q=80',    // 师傅实地作业(洗窗/水电/建筑)
+    gossip: 'https://images.unsplash.com/photo-1478720568477-152d9b164e26?auto=format&fit=crop&w=2000&q=80'     // 暗场里的放映机(明星杂事/短视频)
   };
   /* 这张表是按 slug 写死的,而板块可以在后台随时新增 ——
      没有对应条目时必须有兜底,否则新板块的页面顶部会是一片空白。 */
@@ -1353,7 +1354,7 @@
     if (!sec) { location.href = 'index.html'; return; }
     if (sec.slug === 'property') { location.href = 'properties.html'; return; }
     if (sec.slug === 'news') { location.href = 'news.html'; return; }
-    /* 页面主标题:中文「一点教育 / 一点集市…」(与「一点房产」同款),EN 用英文名 */
+    /* 页面主标题:中文「一点教育 / 一点当市…」(与「一点房产」同款),EN 用英文名 */
     const secTitle = TP.lang === 'zh' ? `一点${sec.name_zh}` : (sec.name_en || sec.name_zh);
     setMeta(`${secTitle} · THE POINT 一点`, TP.L(sec, 'tagline'));
     $('#sec-name').textContent = secTitle;
@@ -1395,7 +1396,7 @@
       btn.href = `enquiry.html?topic=${eqTopic.key}`;
       btn.textContent = en ? 'Start an enquiry →' : '填写需求 →';
     }
-    /* 入驻申请入口:集市引导发布闲置,其余板块引导入驻 */
+    /* 入驻申请入口:当市引导发布闲置,其余板块引导入驻 */
     const joinBtn = $('#sec-join');
     if (joinBtn) {
       const en = TP.lang === 'en';

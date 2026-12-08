@@ -23,15 +23,17 @@ function seed() {
         ['留学|Study Abroad', '私校咨询|Private Schools', '学科私教|Tutoring', '语言|Language', '才艺|Arts', '体育教练|Sports Coaching']],
       ['living', '生活', 'Living', '安家日常,精选服务', 'Everyday services, curated',
         ['家政|Housekeeping', '除草园艺|Gardening', '维修装修|Repair & Reno', '搬家|Moving', '餐饮|Dining', '健康|Health', '美容|Beauty', '宠物|Pets']],
-      ['market', '集市', 'Market', '二手闲置与车辆,物尽其用', 'Marketplace & motors',
+      ['market', '当市', 'Market', '高货闲置与车辆,物尽其用', 'Marketplace & motors',
         ['家具|Furniture', '电器|Appliances', '母婴|Baby & Kids', '二手车买卖|Used Cars', '租车|Car Rental', '维修保养|Service & Repair', '其他|Others']],
-      ['local', '同城', 'Local', '活动资讯,同城相聚', 'Events & city news',
-        ['活动|Events', '城中资讯|City News']],
+      ['local', '同城Dating互助', 'Dating & Support', '交友互助与活动资讯,同城相聚', 'Meet, date and help each other',
+        ['交友|Dating', '互助|Mutual Help', '活动|Events', '城中资讯|City News']],
       ['news', '资讯', 'Journal', '市场洞察与城中生活', 'Insights & city stories', []],
-      ['career', '招聘', 'Jobs', '好工作与好人才,在此相逢', 'Where jobs meet talent',
+      ['career', '招聘', 'Jobs', '好工作与好人才,伯乐与马', 'Where jobs meet talent',
         ['企业招聘|Hiring', '个人求职|Seeking']],
-      ['culture', '文化', 'Culture', '中英双语,深度内容', 'Bilingual stories & videos',
-        ['文章|Articles', '视频|Videos']]
+      ['culture', '文化', 'Culture', '中英双语,中医内容', 'Bilingual stories & Chinese medicine',
+        ['文章|Articles', '视频|Videos']],
+      ['gossip', '八卦', 'Buzz', '明星杂事与城中趣闻,以图为主', 'Celebrity buzz & short videos',
+        ['明星杂事|Celebrity', '短视频|Vlogs', '城中趣闻|City Buzz']]
     ];
     SECS.forEach((s, i) => {
       const info = insSec.run(s[0], s[1], s[2], s[3], s[4], i + 1);
@@ -40,7 +42,7 @@ function seed() {
         insCat.run(info.lastInsertRowid, zh, en, j + 1);
       });
     });
-    console.log('已创建 9 大板块及初始分类');
+    console.log(`已创建 ${SECS.length} 大板块及初始分类`);
   }
 }
 seed();
@@ -117,10 +119,60 @@ db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
       .forEach((c, i) => insCat.run(info.lastInsertRowid, c[0], c[1], i + 1));
     console.log('板块新增:「工种服务」及 7 个分类');
   }
-  /* 板块排序:资讯与集市/同城同组(幂等) */
-  const ORDER = { property: 1, advisory: 2, education: 3, living: 4, market: 5, local: 6, news: 7, career: 8, culture: 9, trades: 10 };
+  /* 「八卦」第十一板块(以图为主的明星杂事与短视频,老库一次性补入) */
+  if (!db.prepare("SELECT id FROM sections WHERE slug='gossip'").get()) {
+    const info = db.prepare(`INSERT INTO sections (slug,name_zh,name_en,tagline_zh,tagline_en,sort_order)
+      VALUES ('gossip','八卦','Buzz','明星杂事与城中趣闻,以图为主','Celebrity buzz & short videos',
+      (SELECT COALESCE(MAX(sort_order),0)+1 FROM sections))`).run();
+    const insCat = db.prepare('INSERT INTO categories (section_id,name_zh,name_en,sort_order) VALUES (?,?,?,?)');
+    [['明星杂事', 'Celebrity'], ['短视频', 'Vlogs'], ['城中趣闻', 'City Buzz']]
+      .forEach((c, i) => insCat.run(info.lastInsertRowid, c[0], c[1], i + 1));
+    console.log('板块新增:「八卦」及 3 个分类');
+  }
+  /* 板块排序:资讯与当市/同城同组(幂等) */
+  const ORDER = { property: 1, advisory: 2, education: 3, living: 4, market: 5, local: 6, news: 7, career: 8, culture: 9, gossip: 10, trades: 11 };
   Object.entries(ORDER).forEach(([slug, n]) =>
     db.prepare('UPDATE sections SET sort_order=? WHERE slug=?').run(n, slug));
+}
+
+/* ---------- 一次性改名:姑姑 2026-12 这一轮板块文案 ----------
+   集市→当市、二手闲置→高货闲置、同城→同城Dating互助、招聘与文化的副标题。
+
+   只跑一次(settings 记标记),而且每条都带「还是原样」的条件 ——
+   姑姑后台已经自己改过的,那是她的东西,一律不碰。 */
+{
+  const MARK = 'section_copy_2026_12';
+  if (!db.prepare('SELECT value FROM settings WHERE key=?').get(MARK)) {
+    const done = [];
+    const run = (label, sql, ...p) => { if (db.prepare(sql).run(...p).changes) done.push(label); };
+    run('集市→当市', `UPDATE sections SET name_zh='当市' WHERE slug='market' AND name_zh='集市'`);
+    run('当市副标题', `UPDATE sections SET tagline_zh='高货闲置与车辆,物尽其用'
+      WHERE slug='market' AND tagline_zh='二手闲置与车辆,物尽其用'`);
+    run('同城→同城Dating互助', `UPDATE sections SET name_zh='同城Dating互助', name_en='Dating & Support',
+        tagline_zh='交友互助与活动资讯,同城相聚', tagline_en='Meet, date and help each other'
+      WHERE slug='local' AND name_zh='同城'`);
+    run('招聘副标题', `UPDATE sections SET tagline_zh='好工作与好人才,伯乐与马'
+      WHERE slug='career' AND tagline_zh='好工作与好人才,在此相逢'`);
+    run('文化副标题', `UPDATE sections SET tagline_zh='中英双语,中医内容', tagline_en='Bilingual stories & Chinese medicine'
+      WHERE slug='culture' AND tagline_zh='中英双语,深度内容'`);
+    /* 同城新开「交友」「互助」两个分类 —— 板块叫 Dating 互助,下面却只有
+       活动和城中资讯,发的人没处可投。已经有同名分类就不重复加。 */
+    const local = db.prepare("SELECT id FROM sections WHERE slug='local'").get();
+    if (local) {
+      const insCat = db.prepare('INSERT INTO categories (section_id,name_zh,name_en,sort_order) VALUES (?,?,?,?)');
+      const fresh = [['交友', 'Dating'], ['互助', 'Mutual Help']]
+        .filter(([zh]) => !db.prepare('SELECT id FROM categories WHERE section_id=? AND name_zh=?').get(local.id, zh));
+      if (fresh.length) {
+        /* 新分类排在前面 —— 板块现在叫 Dating 互助,进去先看到的该是这两个。
+           原有的活动、城中资讯整体往后挪,序号不会撞上。 */
+        db.prepare('UPDATE categories SET sort_order=sort_order+? WHERE section_id=?').run(fresh.length, local.id);
+        fresh.forEach(([zh, en], i) => { insCat.run(local.id, zh, en, i + 1); done.push('同城·' + zh); });
+      }
+    }
+    db.prepare('INSERT INTO settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+      .run(MARK, new Date().toISOString());
+    if (done.length) console.log(`板块文案调整:${done.join('、')}`);
+  }
 }
 
 /* ---------- 首批真实内容:MARS 专家、在售房源、合作伙伴 ----------
@@ -140,7 +192,7 @@ db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
     ];
     const insA = db.prepare('INSERT INTO agents (name,category,email,phone,photo,bio,visible,sort_order) VALUES (?,?,?,?,?,?,?,?)');
     AGENTS.forEach((a, i) => insA.run(a[0], a[1], a[2], a[3], a[4], a[5], a[6], i + 1));
-    console.log(`已写入 ${AGENTS.length} 位专家(其中「金融顾问」待补姓名,暂设为不显示)`);
+    console.log(`已写入 ${AGENTS.length} 位专家`);
   }
 
   if (db.prepare('SELECT COUNT(*) c FROM partners').get().c === 0) {

@@ -66,15 +66,17 @@ function seed() {
         ['留学|Study Abroad', '私校咨询|Private Schools', '学科私教|Tutoring', '语言|Language', '才艺|Arts', '体育教练|Sports Coaching']],
       ['living', '生活', 'Living', '安家日常,精选服务', 'Everyday services, curated',
         ['家政|Housekeeping', '除草园艺|Gardening', '维修装修|Repair & Reno', '搬家|Moving', '餐饮|Dining', '健康|Health', '美容|Beauty', '宠物|Pets']],
-      ['market', '集市', 'Market', '二手闲置与车辆,物尽其用', 'Marketplace & motors',
+      ['market', '当市', 'Market', '高货闲置与车辆,物尽其用', 'Marketplace & motors',
         ['家具|Furniture', '电器|Appliances', '母婴|Baby & Kids', '二手车买卖|Used Cars', '租车|Car Rental', '维修保养|Service & Repair', '其他|Others']],
-      ['local', '同城', 'Local', '活动资讯,同城相聚', 'Events & city news',
-        ['活动|Events', '城中资讯|City News']],
+      ['local', '同城Dating互助', 'Dating & Support', '交友互助与活动资讯,同城相聚', 'Meet, date and help each other',
+        ['交友|Dating', '互助|Mutual Help', '活动|Events', '城中资讯|City News']],
       ['news', '资讯', 'Journal', '市场洞察与城中生活', 'Insights & city stories', []],
-      ['career', '招聘', 'Jobs', '好工作与好人才,在此相逢', 'Where jobs meet talent',
+      ['career', '招聘', 'Jobs', '好工作与好人才,伯乐与马', 'Where jobs meet talent',
         ['企业招聘|Hiring', '个人求职|Seeking']],
-      ['culture', '文化', 'Culture', '中英双语,深度内容', 'Bilingual stories & videos',
-        ['文章|Articles', '视频|Videos']]
+      ['culture', '文化', 'Culture', '中英双语,中医内容', 'Bilingual stories & Chinese medicine',
+        ['文章|Articles', '视频|Videos']],
+      ['gossip', '八卦', 'Buzz', '明星杂事与城中趣闻,以图为主', 'Celebrity buzz & short videos',
+        ['明星杂事|Celebrity', '短视频|Vlogs', '城中趣闻|City Buzz']]
     ];
     SECS.forEach((s, i) => {
       const info = insSec.run(s[0], s[1], s[2], s[3], s[4], i + 1);

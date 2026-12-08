@@ -748,6 +748,11 @@ body{background:linear-gradient(90deg,#E9E4D6 0,var(--paper) 140px,var(--paper) 
 .sec-tile .s-tag{color:var(--ink-2);font-size:14px;margin-top:12px;line-height:1.6}
 .sec-tile .t-go{position:absolute;right:24px;bottom:20px;color:var(--accent-deep);font-size:18px;opacity:0;transform:translateX(-6px);transition:.3s}
 .sec-tile:hover .t-go{opacity:1;transform:none}
+/* 板块数不是 3 的倍数时(加了「八卦」就是 10 个),末行只剩一格会孤零零贴在左边,
+   看着像漏了两块。单独一格就挪到中列。
+   只在三列下生效:两列、一列时 :nth-child(3n+1) 的算法对不上。
+   用 grid-column 而不是 transform —— .sec-tile:hover 本身就带 transform,会打架。 */
+@media(min-width:901px){.sec-grid > :last-child:nth-child(3n+1){grid-column:2}}
 @media(max-width:900px){.sec-grid{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:560px){.sec-grid{grid-template-columns:1fr}}
 
