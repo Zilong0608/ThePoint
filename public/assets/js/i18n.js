@@ -340,6 +340,26 @@
         `<a href="index.html">${t('home')}</a>` +
         secs.map(s => `<a href="${sectionUrl(s)}">${esc(sname(s))}</a>`).join('')+`<a href="council.html">${t('council')}</a></div>`;
     }
+    /* 第三列原来写死在每一个页面的 HTML 里,三条还是 href="#" —— 「高端置业」
+       「资产出售」「私人顾问」从来没有落地页,点了没反应。而且各页写得还不一样
+       (有的标题是「服务」有的是「一点」,链接也各挑一套),改版之后更乱。
+       跟上面的导览一样交给这里统一画:只指向真实存在的页面,中英两版一起出。
+       以后加页面改这一处就行,不用再去翻十七个 html。 */
+    const fdo = document.querySelector('.footer-grid > div:nth-child(3)');
+    if (fdo && fdo.querySelector('h4')) {
+      const DO = [
+        ['properties.html?market=available', '在售房源', 'For sale'],
+        ['properties.html?market=sold', '成交往绩', 'Sold record'],
+        ['directory.html', '一点名录', 'Directory'],
+        ['enquiry.html?topic=study', '留学咨询', 'Study enquiry'],
+        ['enquiry.html?topic=immigration', '移民咨询', 'Immigration enquiry']
+      ];
+      /* 不跟导览共用那套多列网格 —— 那一列有十二条才需要分栏,
+         这里只有五条,挤成两列反而会把「在售房源」断成「在售房 / 源」。 */
+      fdo.innerHTML = `<h4>${lang === 'en' ? 'Services' : '服务'}</h4><div class="footer-do-links">`
+        + DO.map(([href, zh, en]) => `<a href="${href}">${esc(lang === 'en' ? en : zh)}</a>`).join('')
+        + '</div>';
+    }
     const fb = document.querySelector('.footer-bottom span:last-child');
     if (fb && !fb.querySelector('a[href="join.html"]')) {
       fb.insertAdjacentHTML('afterbegin', `<a href="join.html">${t('join')}</a> · `);
@@ -358,8 +378,6 @@
       document.querySelectorAll('.site-footer a').forEach(a => {
         const href = a.getAttribute('href');
         if (A[href]) a.textContent = A[href];
-        const labels={'高端置业':'Premium homes','资产出售':'Sell your property','私人顾问':'Private advisory'};
-        if(labels[a.textContent.trim()])a.textContent=labels[a.textContent.trim()];
       });
       const fbrand = document.querySelector('.footer-brand p');
       if (fbrand) fbrand.textContent = 'The Point — One Point, All Connected.';
@@ -380,6 +398,13 @@
     document.querySelectorAll('[data-i18n-ph]').forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
     document.querySelectorAll('[data-i18n-aria]').forEach(el => { el.setAttribute('aria-label',t(el.dataset.i18nAria)); });
     const burger=document.querySelector('.burger');if(burger)burger.setAttribute('aria-label',t('menu'));
+    /* 只在某一页出现一次的文案:中文照写在 HTML 里,英文就近搁在 data-en 上。
+       这种句子(「成为一点伙伴」之类)不值得各占一个词典键,而且译文挨着原文,
+       以后改文案不会只改一半。词典 data-i18n 留给跨页面复用的词。 */
+    if (lang === 'en') {
+      document.querySelectorAll('[data-en]').forEach(el => { el.textContent = el.dataset.en; });
+      document.querySelectorAll('[data-en-ph]').forEach(el => { el.placeholder = el.dataset.enPh; });
+    }
   }
 
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
@@ -402,8 +427,45 @@
     footer.append(box);
   }
 
+  /* 浏览器标签页的标题 —— 切到英文站之后,标签上还是「一点伙伴 · THE POINT」。
+     标题写在每个页面的 <title> 里,i18n 的 data-i18n 扫不到它。
+     详情页(房源 / 资讯 / 专家 / 咨询……)自己会按内容另设标题,那些在
+     app.js 里晚于这里执行,会盖掉下面这一行 —— 本来就该由它们说了算。 */
+  const TITLE_EN = {
+    'index.html': 'THE POINT · One Point, All Connected',
+    'properties.html': 'Property · THE POINT',
+    'directory.html': 'Directory · THE POINT',
+    'experts.html': 'Experts · THE POINT',
+    'news.html': 'Journal · THE POINT',
+    'partners.html': 'Partners · THE POINT',
+    'services.html': 'Services · THE POINT',
+    'enquiry.html': 'Enquiry · THE POINT',
+    'council.html': 'Property research · THE POINT',
+    'join.html': 'List on The Point · THE POINT',
+    'search.html': 'Search · THE POINT',
+    'account.html': 'Sign in / Register · THE POINT',
+    'me.html': 'My Point · THE POINT',
+    'investors.html': 'Investor register · THE POINT',
+    'reset.html': 'Reset password · THE POINT',
+    'privacy.html': 'Privacy · THE POINT',
+    'disclaimer.html': 'Disclaimer · THE POINT',
+    'section.html': 'Sections · THE POINT',
+    'article.html': 'Journal · THE POINT',
+    'post.html': 'Details · THE POINT',
+    'property.html': 'Property · THE POINT',
+    'expert.html': 'Expert · THE POINT',
+    'vendor.html': 'Listing · THE POINT',
+    '404.html': 'Page not found · THE POINT'
+  };
+  function pageTitle() {
+    if (lang !== 'en') return;
+    const here = location.pathname.split('/').pop() || 'index.html';
+    if (TITLE_EN[here]) document.title = TITLE_EN[here];
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
     applyDataI18n();
+    pageTitle();
     buildNav();
     footerQr();
   });

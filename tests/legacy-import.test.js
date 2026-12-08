@@ -277,3 +277,101 @@ test('静态页面里不再写死整套旧导航',()=>{
     assert.doesNotMatch(nav[1],/一点专家|一点房产|一点资讯|一点伙伴|一点服务/,`${file} 还写死着旧导航`);
   }
 });
+
+test('页脚不留死链,英文站的标签页标题也不是中文',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const root=path.join(__dirname,'..');
+  const pub=path.join(root,'public');
+  const i18n=fs.readFileSync(path.join(pub,'assets','js','i18n.js'),'utf8');
+
+  /* 第三列(服务 / 一点)原来写死在每个页面里,其中三条是 href="#" ——
+     「高端置业」「资产出售」「私人顾问」从来没有落地页,点了没反应;
+     而且各页写的还不一样。现在跟导览一样由 i18n.js 统一画,
+     静态 HTML 里那套只是脚本跑起来之前的骨架,不许再出现死链。 */
+  for(const file of fs.readdirSync(pub).filter(f=>f.endsWith('.html'))){
+    const html=fs.readFileSync(path.join(pub,file),'utf8');
+    const footer=html.match(/<footer[\s\S]*?<\/footer>/);
+    if(!footer)continue;
+    assert.doesNotMatch(footer[0],/href="#"/,`${file} 页脚里还有 href="#" 死链`);
+    assert.doesNotMatch(footer[0],/高端置业|资产出售|私人顾问/,`${file} 页脚还写死着没有落地页的旧服务入口`);
+  }
+
+  /* 页脚第三列指向的页面得真的存在 */
+  const col3=i18n.match(/const DO = \[([\s\S]*?)\];/);
+  assert.ok(col3,'i18n.js 里找不到页脚第三列的链接表');
+  const hrefs=[...col3[1].matchAll(/'([^']+\.html)[^']*'/g)].map(m=>m[1]);
+  assert.ok(hrefs.length>=4,'页脚第三列链接太少,可能被改坏了');
+  for(const h of hrefs) assert.ok(fs.existsSync(path.join(pub,h)),`页脚指向了不存在的页面 ${h}`);
+
+  /* 英文站的 <title> —— 标题写在每页的 <title> 里,data-i18n 扫不到,
+     切成英文之后标签页上还是「一点伙伴 · THE POINT」。 */
+  const map=i18n.match(/const TITLE_EN = \{([\s\S]*?)\};/);
+  assert.ok(map,'i18n.js 里找不到英文标题表');
+  const named=new Set([...map[1].matchAll(/'([^']+\.html)'\s*:/g)].map(m=>m[1]));
+  for(const file of fs.readdirSync(pub).filter(f=>f.endsWith('.html'))){
+    assert.ok(named.has(file),`${file} 没有英文标题,英文站的标签页会留中文`);
+  }
+  assert.doesNotMatch(map[1],/[一-龥]/,'英文标题表里混进了中文');
+});
+
+test('首页板块数量不写死 —— 后台加一个板块,文案不能还写着「九」',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const app=fs.readFileSync(path.join(__dirname,'..','public','assets','js','app.js'),'utf8');
+  /* 板块是后台能加的。原来首页三处文案都写着「九大板块」「九域」「Nine worlds」,
+     姑姑哪天加了个板块,首页就会一边写九一边摆十个格子。 */
+  const code=app.replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'');
+  assert.doesNotMatch(code,/九大板块|九域/,'app.js 里还写死着「九」');
+  assert.doesNotMatch(code,/Nine worlds|nine sections/i,'app.js 里还写死着 Nine');
+  assert.match(code,/d\.sections \|\| \[\]\)\.length/,'首页板块数量应该按 /api/home 的真实返回来算');
+});
+
+test('页面自己的文案要带 data-en,英文站上不能留中文',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const pub=path.join(__dirname,'..','public');
+  /* 页面里一次性的标题和导语(「成为一点伙伴」之类)不走词典,
+     英文就近写在 data-en 上。漏掉的话英文站会在中间突然冒出一段中文 ——
+     姑姑的客户里真有只看英文的。 */
+  const CHECK=['partners.html','services.html','join.html','investors.html'];
+  for(const file of CHECK){
+    const html=fs.readFileSync(path.join(pub,file),'utf8');
+    const body=html.replace(/<footer[\s\S]*?<\/footer>/g,'')
+                   .replace(/<nav[\s\S]*?<\/nav>/g,'')
+                   .replace(/<!--[\s\S]*?-->/g,'');
+    /* 正文里的 h1/h2/h3 和 cta-band 的段落,都得配上英文 */
+    for(const m of body.matchAll(/<(h1|h2|h3)([^>]*)>([\s\S]*?)<\/>/g)){
+      const [,tag,attrs,text]=m;
+      if(!/[一-龥]/.test(text)) continue;
+      assert.match(attrs,/data-en=/,`${file} 的 <${tag}>${text.trim().slice(0,16)}</${tag}> 没有英文`);
+    }
+    for(const m of body.matchAll(/<(?:input|textarea)[^>]*placeholder="([^"]*[一-龥][^"]*)"[^>]*>/g)){
+      assert.match(m[0],/data-en-ph=/,`${file} 里「${m[1].slice(0,14)}」这个输入框没有英文提示`);
+    }
+  }
+
+  /* data-en 得真的有人认 */
+  const i18n=fs.readFileSync(path.join(pub,'assets','js','i18n.js'),'utf8');
+  assert.match(i18n,/\[data-en\]/,'i18n.js 不再处理 data-en,页面上的英文文案会全部失效');
+  assert.match(i18n,/\[data-en-ph\]/,'i18n.js 不再处理 data-en-ph');
+});
+
+test('分类标签在英文站上不留中文',()=>{
+  const fs=require('node:fs');
+  const path=require('node:path');
+  const app=fs.readFileSync(path.join(__dirname,'..','public','assets','js','app.js'),'utf8');
+  /* 专家、合作机构、工种服务的「领域」共用一张译名表。
+     谁忘了套 agentCat,英文站的筛选条上就会蹦出中文。 */
+  const tbl=app.match(/const AGENT_CATEGORY_EN = \{([\s\S]*?)\};/);
+  assert.ok(tbl,'找不到分类译名表');
+  const known=new Set([...tbl[1].matchAll(/'([^']+)':/g)].map(m=>m[1]));
+  /* 老站搬来的那几个分类必须在表里 */
+  for(const c of ['地产','金融','法律','移民','培训','建筑','酒店','媒体','设计','社会','私坊精品'])
+    assert.ok(known.has(c),`分类「${c}」没有英文译名`);
+  /* 接口直接返回的分类是后台填的中文,画成标签前必须过 agentCat。
+     (名录页的 catTabs 是个例外:它的 rows 在上面组装时已经译过了,
+      所以那里的 esc(c) 是对的 —— 这里只盯 data.categories 这一种。) */
+  for(const m of app.matchAll(/data\.categories\.map\(c =>[\s\S]{0,160}?<\/button>/g))
+    assert.match(m[0],/agentCat\(c\)/,'接口返回的分类标签没套 agentCat,英文站上会是中文');
+});

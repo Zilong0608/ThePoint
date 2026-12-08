@@ -794,8 +794,8 @@
     async function load() {
       const data = await api('/api/services' + (current ? '?category=' + encodeURIComponent(current) : ''));
       if (!tabs.dataset.built) {
-        tabs.innerHTML = `<button class="svc-tab on" data-cat="">全部</button>` +
-          data.categories.map(c => `<button class="svc-tab" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+        tabs.innerHTML = `<button class="svc-tab on" data-cat="">${TP.lang === 'en' ? 'All' : '全部'}</button>` +
+          data.categories.map(c => `<button class="svc-tab" data-cat="${esc(c)}">${esc(agentCat(c))}</button>`).join('');
         tabs.dataset.built = '1';
         tabs.addEventListener('click', e => {
           const b = e.target.closest('.svc-tab');
@@ -824,7 +824,7 @@
             ${s.website ? `<a href="${esc(s.website)}" target="_blank" rel="noopener">${TP.lang === 'en' ? 'Website' : '官网'} →</a>` : ''}
           </div>
           ${qrHTML(s.qrcode, TP.lang === 'en' ? 'Scan to connect' : '扫码添加')}
-        </article>`).join('') : '<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:50px 0">该类别暂无商户</p>';
+        </article>`).join('') : `<p style="grid-column:1/-1;text-align:center;color:var(--ink-3);padding:50px 0">${TP.lang === 'en' ? 'Nothing listed in this category yet' : '该类别暂无商户'}</p>`;
     }
     load();
   }
@@ -866,12 +866,12 @@
         phone: a.phone, email: a.email, qrcode: a.qrcode, href: `expert.html?id=${a.id}`
       })),
       ...((partners && partners.items) || []).map(p => ({
-        kind: 'partner', id: p.id, name: p.name, category: p.category,
+        kind: 'partner', id: p.id, name: p.name, category: agentCat(p.category),
         blurb: TP.L(p, 'tagline') || TP.L(p, 'description'), logo: p.logo,
         phone: p.phone, email: p.email, qrcode: p.qrcode, url: p.url, featured: p.featured
       })),
       ...((services && services.items) || []).map(v => ({
-        kind: 'service', id: v.id, name: v.name, category: v.category,
+        kind: 'service', id: v.id, name: v.name, category: agentCat(v.category),
         blurb: TP.L(v, 'tagline') || TP.L(v, 'description'), logo: v.logo,
         phone: v.phone, email: v.email, qrcode: v.qrcode, url: v.website, featured: v.featured
       }))
@@ -968,11 +968,11 @@
       noteZh: ['官方一级代理的学校资源，不收中介费的留学签证服务', '中学、预科、本科、研究生均可咨询', '一并可谈陪读、住宿与学区房'],
       noteEn: ['Direct school representation, with no agency fee on student visa applications', 'Secondary, foundation, undergraduate and postgraduate', 'We can also cover guardianship, accommodation and school-zone housing'] },
     { key: 'immigration', zh: '移民', en: 'Immigration',
-      leadZh: '留下联系方式和您的移民需求，一点为您对接持牙的持片顾问。',
+      leadZh: '留下联系方式和您的移民需求，一点为您对接持牌的移民顾问。',
       leadEn: 'Leave your contact details and what you need, and we will connect you with a licensed adviser.',
       phZh: '现在持什么签证？想申请哪一类（工签 / 技移 / 创业 / 家庭共聚）？',
       phEn: 'What visa do you hold now? Which category are you looking at (work, skilled, business, family)?',
-      noteZh: ['持牙移民顾问（Licensed Immigration Adviser）对接', '工签、技术移民、创业、家庭共聚均可咨询', '先评估再决定，不承诺结果'],
+      noteZh: ['持牌移民顾问（Licensed Immigration Adviser）对接', '工签、技术移民、创业、家庭共聚均可咨询', '先评估再决定，不承诺结果'],
       noteEn: ['Referred to a Licensed Immigration Adviser', 'Work, skilled migrant, business and family categories', 'Assessment first — we do not promise outcomes'] }
   ];
   async function pageEnquiry() {
@@ -1032,7 +1032,7 @@
 
     if (tabs && !tabs.dataset.built) {
       tabs.innerHTML = `<button class="svc-tab${current ? '' : ' on'}" data-cat="">${en ? 'All' : '全部'}</button>` +
-        data.categories.map(c => `<button class="svc-tab${c === current ? ' on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('');
+        data.categories.map(c => `<button class="svc-tab${c === current ? ' on' : ''}" data-cat="${esc(c)}">${esc(agentCat(c))}</button>`).join('');
       tabs.dataset.built = '1';
       tabs.addEventListener('click', e => {
         const b = e.target.closest('.svc-tab');
@@ -1056,7 +1056,7 @@
           ${p.featured ? `<span class="svc-star">${en ? 'Featured' : '重点伙伴'}</span>` : ''}
           ${logo}
           <div class="pt-body">
-            ${p.category ? `<span class="cat">${esc(p.category)}</span>` : ''}
+            ${p.category ? `<span class="cat">${esc(agentCat(p.category))}</span>` : ''}
             <h3>${esc(p.name)}</h3>
             ${blurb ? `<p class="pt-blurb">${esc(blurb)}</p>` : ''}
             <div class="svc-contacts">
@@ -1096,13 +1096,18 @@
     e.preventDefault(); e.stopPropagation();
     openPropertyPhotos([b.dataset.qr], 0, b.dataset.qrCaption || '');
   });
-  /* 专家的「领域」是后台自由填写的一列,没有对应的英文字段。
-     常见的几种给出译名,没收录的原样显示 —— 总比在英文站上出现中文好。 */
+  /* 专家和合作机构的「领域」都是后台自由填写的一列,没有对应的英文字段。
+     常见的几种给出译名,没收录的原样显示 —— 总比在英文站上出现中文好。
+     合作机构那边用的是同一张表:老站搬来的分类(培训、酒店、媒体……)也在里面,
+     否则英文站的筛选条上会是一排中文。 */
   const AGENT_CATEGORY_EN = {
     '地产': 'Real Estate', '金融': 'Finance', '租务': 'Property Management',
     '法律': 'Legal', '移民': 'Immigration', '税务': 'Tax', '会计': 'Accounting',
     '保险': 'Insurance', '贷款': 'Mortgage', '教育': 'Education',
-    '建筑': 'Construction', '装修': 'Renovation', '测量': 'Surveying', '规划': 'Planning'
+    '建筑': 'Construction', '装修': 'Renovation', '测量': 'Surveying', '规划': 'Planning',
+    '培训': 'Training', '酒店': 'Hospitality', '媒体': 'Media', '设计': 'Design',
+    '社会': 'Community', '私坊精品': 'Boutique', '留学': 'Study', '旅游': 'Travel',
+    '餐饮': 'Dining', '物流': 'Logistics', '医疗': 'Health', '汽车': 'Motoring'
   };
   const agentCat = c => TP.lang === 'en' ? (AGENT_CATEGORY_EN[String(c || '').trim()] || c || '') : (c || '');
   /* 价格标签双语:免费→Free 等 */
@@ -1251,7 +1256,7 @@
       const h1 = $('.hero-inner .display');
       if (h1) h1.innerHTML = '<span class="lm"><span>Land well in New Zealand</span></span><span class="lm l2"><span>One point, <span class="gold">all connected</span></span></span>';
       set('#hero-lede', 'Property, advisory, education, daily life — everything you need to land well in New Zealand, curated at one point.');
-      set('#hero-cta1', 'Explore the nine sections'); set('#hero-cta2', 'Browse properties');
+      set('#hero-cta2', 'Browse properties');
       /* 预约表单英文 */
       const cf = $('#contact form');
       if (cf) {
@@ -1268,8 +1273,6 @@
       set('#promise-p1', 'From a home to a trusted advisor, the right school, an effortless move — every step of settling in deserves to be taken seriously.');
       set('#promise-p2', 'Every provider on The Point is curated, and every “Verified” badge personally vetted. Less, but better — that is our answer to your trust.');
       set('#promise-cta', 'Become a provider');
-      set('#sec-title', 'Nine worlds, one point');
-      set('#sec-lede', 'Nine sections, each a world of its own. Step in and find yours.');
       set('#props-title', 'Selected homes'); set('#props-more', 'All properties');
       set('#news-title', 'The Journal'); set('#news-more-link', 'More stories');
       set('#cta-title', 'Let’s start from one point');
@@ -1280,6 +1283,26 @@
     const grid0 = $('#sec-grid');
     if (grid0) grid0.innerHTML = skeleton(6, 'min-height:150px');
     const d = await api('/api/home');
+    /* 「九大板块」「九域」原来写死在首页三处文案里。板块是后台能加的 ——
+       姑姑哪天加了「亲子」,首页就会一边写着「九大板块」一边摆着十个格子。
+       这里按 /api/home 真实返回的数量写,数字和格子不会再打架。 */
+    const nSec = (d.sections || []).length;
+    const CN = ['零','一','二','三','四','五','六','七','八','九','十','十一','十二'];
+    const EN = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+    const cn = CN[nSec] || String(nSec);
+    const enw = EN[nSec] || String(nSec);
+    const setSec = (sel, txt) => { const el = $(sel); if (el) el.textContent = txt; };
+    if (nSec) {
+      if (TP.lang === 'en') {
+        setSec('#hero-cta1', `Explore the ${enw} sections`);
+        setSec('#sec-title', `${enw.charAt(0).toUpperCase()}${enw.slice(1)} worlds, one point`);
+        setSec('#sec-lede', `${enw.charAt(0).toUpperCase()}${enw.slice(1)} sections, each a world of its own. Step in and find yours.`);
+      } else {
+        setSec('#hero-cta1', `探索${cn}大板块`);
+        setSec('#sec-title', `${cn}域,汇于一点`);
+        setSec('#sec-lede', `${cn}大板块,各成一域。点击进入,发现属于您的那一点。`);
+      }
+    }
     const grid = $('#sec-grid');
     if (grid) grid.innerHTML = d.sections.map((s, i) => `
       <a class="sec-tile reveal in d${i % 3}" href="${TP.sectionUrl(s)}">
