@@ -391,6 +391,15 @@ section{position:relative;z-index:1}
 .mobile-nav .drawer-head{color:var(--accent-deep)}
 .mobile-nav .drawer-sub{padding-left:22px;font-size:15px;opacity:.85}
 
+/* 板块页上的咨询窗口入口条(教育 → 留学,顾问 → 移民) */
+.sec-cta{display:flex;align-items:center;justify-content:space-between;gap:26px;flex-wrap:wrap;
+  background:var(--paper-soft);border:1px solid var(--line);border-left:3px solid var(--accent);
+  padding:26px 30px;margin-bottom:44px}
+.sec-cta h3{font-family:var(--serif);font-size:22px;margin:0 0 6px}
+.sec-cta p{margin:0;color:var(--ink-2);font-size:14.5px;line-height:1.8;max-width:56ch}
+.sec-cta .btn{flex-shrink:0}
+@media(max-width:620px){.sec-cta{padding:22px}.sec-cta .btn{width:100%;text-align:center}}
+
 /* 专项咨询窗口 */
 .eq-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:34px;margin-top:10px;align-items:start}
 .eq-form{background:var(--paper-card);border:1px solid var(--line);padding:30px 28px}

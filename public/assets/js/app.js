@@ -1339,6 +1339,22 @@
     /* 板块顶部大图(与置业 page-top--banner 同款风格) */
     const banner = $('#sec-banner');
     if (banner) banner.style.setProperty('--img', `url('${secImg(slug)}')`);
+    /* 专项咨询窗口的入口。窗口是通用的，但得有人点得到 ——
+       挂在对应的板块页上，而不是往顶部导航再塞一个入口。 */
+    const SECTION_ENQUIRY = { education: 'study', advisory: 'immigration' };
+    const eqBox = $('#sec-enquiry'), eqTopic = SECTION_ENQUIRY[slug];
+    if (eqBox && eqTopic) {
+      const t = (ENQUIRY_TOPICS.find(x => x.key === eqTopic)) || null;
+      if (t) {
+        const en = TP.lang === 'en';
+        eqBox.hidden = false;
+        $('#sec-enquiry-title').textContent = en ? `${t.en} enquiry` : `${t.zh}咨询`;
+        $('#sec-enquiry-note').textContent = en ? t.leadEn : t.leadZh;
+        const btn = $('#sec-enquiry-btn');
+        btn.href = `enquiry.html?topic=${t.key}`;
+        btn.textContent = en ? 'Start an enquiry →' : '填写需求 →';
+      }
+    }
     /* 入驻申请入口:集市引导发布闲置,其余板块引导入驻 */
     const joinBtn = $('#sec-join');
     if (joinBtn) {
