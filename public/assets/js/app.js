@@ -1340,20 +1340,33 @@
     const banner = $('#sec-banner');
     if (banner) banner.style.setProperty('--img', `url('${secImg(slug)}')`);
     /* 专项咨询窗口的入口。窗口是通用的，但得有人点得到 ——
-       挂在对应的板块页上，而不是往顶部导航再塞一个入口。 */
-    const SECTION_ENQUIRY = { education: 'study', advisory: 'immigration' };
-    const eqBox = $('#sec-enquiry'), eqTopic = SECTION_ENQUIRY[slug];
-    if (eqBox && eqTopic) {
-      const t = (ENQUIRY_TOPICS.find(x => x.key === eqTopic)) || null;
-      if (t) {
-        const en = TP.lang === 'en';
-        eqBox.hidden = false;
-        $('#sec-enquiry-title').textContent = en ? `${t.en} enquiry` : `${t.zh}咨询`;
-        $('#sec-enquiry-note').textContent = en ? t.leadEn : t.leadZh;
-        const btn = $('#sec-enquiry-btn');
-        btn.href = `enquiry.html?topic=${t.key}`;
-        btn.textContent = en ? 'Start an enquiry →' : '填写需求 →';
-      }
+       挂在对应的板块页上，而不是往顶部导航再塞一个入口。
+
+       绑的是「分类」不是「板块」：教育下面还有私校咨询、学科私教、才艺……
+       翻到那几页还摆着「留学咨询」是不对的。只在「全部」和对应分类下显示。 */
+    const SECTION_ENQUIRY = {
+      education: { category: '留学', topic: 'study' },
+      advisory: { category: '移民', topic: 'immigration' }
+    };
+    const eqBox = $('#sec-enquiry');
+    const eqConf = SECTION_ENQUIRY[slug];
+    const eqTopic = eqConf && ENQUIRY_TOPICS.find(x => x.key === eqConf.topic);
+    /* 窗口对应的那个分类的 id；后台把分类改名了就找不到，那时只在「全部」下显示 */
+    const eqCatId = eqConf
+      ? String((sec.categories.find(c => c.name_zh === eqConf.category) || {}).id || '')
+      : '';
+    function paintEnquiry() {
+      if (!eqBox) return;
+      if (!eqTopic) { eqBox.hidden = true; return; }
+      const show = !cat || (eqCatId && cat === eqCatId);
+      eqBox.hidden = !show;
+      if (!show) return;
+      const en = TP.lang === 'en';
+      $('#sec-enquiry-title').textContent = en ? `${eqTopic.en} enquiry` : `${eqTopic.zh}咨询`;
+      $('#sec-enquiry-note').textContent = en ? eqTopic.leadEn : eqTopic.leadZh;
+      const btn = $('#sec-enquiry-btn');
+      btn.href = `enquiry.html?topic=${eqTopic.key}`;
+      btn.textContent = en ? 'Start an enquiry →' : '填写需求 →';
     }
     /* 入驻申请入口:集市引导发布闲置,其余板块引导入驻 */
     const joinBtn = $('#sec-join');
@@ -1377,8 +1390,9 @@
     tabs.addEventListener('click', e => {
       const b = e.target.closest('.svc-tab'); if (!b) return;
       $$('.svc-tab', tabs).forEach(x => x.classList.remove('on')); b.classList.add('on');
-      cat = b.dataset.id; pageNo = 1; loadVendors(); loadPosts(true);
+      cat = b.dataset.id; pageNo = 1; paintEnquiry(); loadVendors(); loadPosts(true);
     });
+    paintEnquiry();
     async function loadVendors() {
       const vs = await api(`/api/vendors?section=${encodeURIComponent(slug)}${cat ? '&category_id=' + cat : ''}`);
       $('#sec-vendors-wrap').style.display = vs.length ? '' : 'none';
