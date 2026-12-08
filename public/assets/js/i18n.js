@@ -202,9 +202,15 @@
       || (s.slug === 'news' && here === 'news.html') || inSection(s.slug);
     const onDirectory = ['experts.html', 'expert.html', 'partners.html', 'services.html', 'directory.html'].includes(here)
       || inSection('trades');
-    const dropdown = (id, label, links, active) => `<div class="nav-group${active ? ' active' : ''}">
-      <button type="button" class="nav-group-btn" aria-expanded="false" aria-controls="${id}">${esc(label)}<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
-      <div class="nav-menu" id="${id}" role="menu" hidden>${links}</div></div>`;
+    /* 菜单项中英两行，跟原来顶部导航的写法一致，也更好认 */
+    const menuItem = (href, main, sub, on) =>
+      `<a class="nav-mi${on ? ' active' : ''}" href="${href}" role="menuitem"><span>${esc(main)}</span>${sub ? `<i>${esc(sub)}</i>` : ''}</a>`;
+    /* 开关交给 CSS：悬停用 :hover，点击/键盘用 .open。
+       之前用 JS 管 hover，点一下关掉之后鼠标一动又被 mouseover 重新打开，
+       看起来就是「关不掉」。hover 本来就不该用 JS 管。 */
+    const dropdown = (id, label, links, active, landing) => `<div class="nav-group${active ? ' active' : ''}">
+      <button type="button" class="nav-group-btn" aria-expanded="false" aria-controls="${id}"${landing ? ` data-landing="${landing}"` : ''}>${esc(label)}<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
+      <div class="nav-menu" id="${id}" role="menu">${links}</div></div>`;
 
     const nav = document.querySelector('.site-header .nav');
     if (nav) {
@@ -215,17 +221,18 @@
       if (bySlug.property) items.push(`<a ${sectionOn(bySlug.property) ? 'class="active"' : ''} href="${sectionUrl(bySlug.property)}">${esc(sname(bySlug.property))}</a>`);
       /* 名录：三个「找人」的入口原来各占一个顶级位置，其实是同一件事 */
       const dirLinks = [
-        `<a href="directory.html" role="menuitem"><b>${t('directoryAll')}</b></a>`,
-        `<a href="directory.html?kind=agent" role="menuitem">${t('expertsNav')}</a>`,
-        `<a href="directory.html?kind=partner" role="menuitem">${t('partners')}</a>`,
-        `<a href="directory.html?kind=service" role="menuitem">${t('servicesNav')}</a>`
+        menuItem('directory.html', t('directoryAll'), lang === 'en' ? '' : 'Browse all', here === 'directory.html' && !location.search),
+        menuItem('directory.html?kind=agent', t('expertsNav'), lang === 'en' ? '' : 'Experts'),
+        menuItem('directory.html?kind=partner', t('partners'), lang === 'en' ? '' : 'Partners'),
+        menuItem('directory.html?kind=service', t('servicesNav'), lang === 'en' ? '' : 'Trades')
       ].join('');
-      items.push(dropdown('nav-directory', t('directory'), dirLinks, onDirectory));
+      items.push(dropdown('nav-directory', t('directory'), dirLinks, onDirectory, 'directory.html'));
       /* 其余板块收进一个下拉 */
       const rest = secs.filter(s => !DIRECT.includes(s.slug) && s.slug !== 'trades');
       if (rest.length) {
-        const links = rest.map(s => `<a ${inSection(s.slug) ? 'class="active"' : ''} href="${sectionUrl(s)}" role="menuitem">${esc(sname(s))}</a>`).join('');
-        items.push(dropdown('nav-sections', t('sectionsNav'), links, rest.some(inSectionActive => inSection(inSectionActive.slug))));
+        const links = rest.map(s => menuItem(sectionUrl(s), sname(s),
+          lang === 'en' ? '' : (s.name_en || ''), inSection(s.slug))).join('');
+        items.push(dropdown('nav-sections', t('sectionsNav'), links, rest.some(x => inSection(x.slug)), 'index.html#sections'));
       }
       if (bySlug.news) items.push(`<a ${sectionOn(bySlug.news) ? 'class="active"' : ''} href="${sectionUrl(bySlug.news)}">${esc(sname(bySlug.news))}</a>`);
       items.push(`<a ${here==='council.html'?'class="active"':''} href="council.html">${t('council')}</a>`);
@@ -274,43 +281,52 @@
       if (lm) lm.addEventListener('click', e => { e.preventDefault(); setLang(lang === 'zh' ? 'en' : 'zh'); });
     }
 
-    /* 下拉:桌面悬停即开,键盘/触屏点击切换。整页只绑一次,导航重画后靠事件委托继续生效。 */
+    /* 下拉的开关：悬停交给 CSS，这里只管点击和键盘。
+       整页只绑一次，导航重画后靠事件委托继续生效。 */
     if (!document.body.dataset.navGroupBound) {
       document.body.dataset.navGroupBound = '1';
-      const closeAll = except => document.querySelectorAll('.nav-group').forEach(g => {
+      const closeAll = except => document.querySelectorAll('.nav-group.open').forEach(g => {
         if (g === except) return;
         g.classList.remove('open');
-        const b = g.querySelector('.nav-group-btn'), m = g.querySelector('.nav-menu');
+        const b = g.querySelector('.nav-group-btn');
         if (b) b.setAttribute('aria-expanded', 'false');
-        if (m) m.hidden = true;
       });
+      const hasHover = matchMedia('(hover:hover)').matches;
       document.addEventListener('click', e => {
         const btn = e.target.closest('.nav-group-btn');
-        if (!btn) { closeAll(null); return; }
+        if (!btn) { closeAll(null); return; }       /* 点到外面就关 */
         e.preventDefault();
-        const group = btn.closest('.nav-group'), menu = group.querySelector('.nav-menu');
-        const willOpen = menu.hidden;
+        /* 有鼠标的设备上，悬停已经把菜单展开了，再把点击当开关只会让人困惑 ——
+           直接进这一组的落地页更顺。触屏没有悬停，那里才用点击展开。 */
+        const landing = btn.dataset.landing;
+        if (hasHover && landing) { location.href = landing; return; }
+        const group = btn.closest('.nav-group');
+        const willOpen = !group.classList.contains('open');
         closeAll(group);
-        menu.hidden = !willOpen;
         group.classList.toggle('open', willOpen);
         btn.setAttribute('aria-expanded', String(willOpen));
       });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(null); });
-      /* 悬停只在有鼠标的设备上生效,触屏设备 hover 会粘住 */
-      if (matchMedia('(hover:hover)').matches) {
-        document.addEventListener('mouseover', e => {
-          const group = e.target.closest('.nav-group');
-          if (!group) return;
+      /* 键盘：Tab 进菜单内部时展开，焦点离开这一组就收起。
+         不用 CSS 的 :focus-within，因为那会让鼠标点击留下的焦点也把菜单撑开。 */
+      document.addEventListener('focusin', e => {
+        const group = e.target.closest('.nav-group');
+        if (!group) { closeAll(null); return; }
+        if (e.target.closest('.nav-menu')) {
           closeAll(group);
-          const menu = group.querySelector('.nav-menu');
-          menu.hidden = false; group.classList.add('open');
-          group.querySelector('.nav-group-btn').setAttribute('aria-expanded', 'true');
-        });
-        document.addEventListener('mouseout', e => {
-          const group = e.target.closest('.nav-group');
-          if (group && !group.contains(e.relatedTarget)) closeAll(null);
-        });
-      }
+          group.classList.add('open');
+          const b = group.querySelector('.nav-group-btn');
+          if (b) b.setAttribute('aria-expanded', 'true');
+        }
+      });
+      document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        const open = document.querySelector('.nav-group.open');
+        if (!open) return;
+        const btn = open.querySelector('.nav-group-btn');
+        closeAll(null);
+        /* 关掉之后把焦点送回按钮；现在焦点不再能重新打开菜单，所以不会弹回来 */
+        if (btn) btn.focus();
+      });
     }
 
     const lt = document.getElementById('lang-toggle');

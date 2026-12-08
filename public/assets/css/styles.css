@@ -330,18 +330,64 @@ section{position:relative;z-index:1}
    PARTNERS LOGO WALL
    ============================================================ */
 .partners{background:var(--paper-soft);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-/* 顶部导航的两组下拉(名录 / 板块)。之前十个板块全摊平,手机上会溢出。 */
+/* 顶部导航的两组下拉（名录 / 板块）。之前十个板块全摊平，手机上会溢出。
+   悬停由 CSS 管(:hover)，键盘和触屏由 JS 加 .open —— 焦点不参与，否则点完按钮
+   菜单会被焦点一直撑着，鼠标移开也不收。 */
 .nav-group{position:relative;display:inline-flex}
-.nav-group-btn{background:none;border:0;padding:4px 0;margin:0;font-family:inherit;font-size:15.5px;font-weight:500;letter-spacing:.1em;color:var(--ink-1);cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:color .35s}
-.nav-group-btn svg{width:9px;height:6px;opacity:.6;transition:transform .2s}
-.nav-group.open .nav-group-btn svg{transform:rotate(180deg)}
-.nav-group.active>.nav-group-btn,.nav-group.open>.nav-group-btn{color:var(--accent-deep)}
-.nav-menu{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:14px;min-width:190px;background:var(--paper-card);border:1px solid var(--line);box-shadow:0 22px 48px -26px rgba(0,0,0,.45);padding:8px 0;z-index:60;display:flex;flex-direction:column}
-/* 按钮和菜单之间留了空隙,补一条透明桥,鼠标移过去时菜单不会先收掉 */
-.nav-menu::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
-.nav-menu a{display:block;padding:9px 20px;font-size:14px;letter-spacing:.02em;color:var(--ink-2);white-space:nowrap}
-.nav-menu a:hover,.nav-menu a.active{background:var(--paper-soft);color:var(--accent-deep)}
-.nav-menu a b{font-weight:600;color:var(--ink-1)}
+.nav-group-btn{background:none;border:0;padding:4px 0;margin:0;font-family:inherit;font-size:15.5px;font-weight:500;letter-spacing:.1em;color:var(--ink-1);cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:color .35s}
+.nav-group-btn::after{content:"";position:absolute;left:0;bottom:0;width:0;height:1px;background:var(--accent);transition:width .4s var(--ease)}
+.nav-group-btn svg{width:9px;height:6px;opacity:.55;transition:transform .35s var(--ease),opacity .35s}
+.nav-group:hover>.nav-group-btn,.nav-group.open>.nav-group-btn,
+.nav-group.active>.nav-group-btn{color:var(--accent-deep)}
+.nav-group:hover>.nav-group-btn::after,.nav-group.open>.nav-group-btn::after,
+.nav-group.active>.nav-group-btn::after{width:100%}
+.nav-group:hover>.nav-group-btn svg,.nav-group.open>.nav-group-btn svg{transform:rotate(180deg);opacity:1}
+.nav-group-btn:focus-visible{outline:2px solid var(--accent-deep);outline-offset:4px}
+
+.nav-menu{
+  position:absolute;top:100%;left:50%;margin-top:16px;min-width:214px;z-index:60;
+  background:var(--paper-card);border:1px solid var(--line);
+  box-shadow:0 28px 60px -30px rgba(32,31,27,.42),0 2px 8px -4px rgba(32,31,27,.14);
+  padding:10px 0;display:flex;flex-direction:column;
+  /* 收起来时往上提一点并轻微缩小，展开时落回来 —— 比直接 display 切换耐看 */
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translate(-50%,-10px) scale(.97);transform-origin:top center;
+  transition:opacity .22s var(--ease),transform .28s var(--ease),visibility 0s linear .28s;
+}
+.nav-menu::after{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--accent);transform:scaleX(0);transform-origin:left;transition:transform .45s var(--ease) .06s}
+/* 按钮跟菜单之间留了空隙，补一条透明桥，鼠标移过去时菜单不会先收掉 */
+.nav-menu::before{content:"";position:absolute;left:0;right:0;top:-16px;height:16px}
+@media(hover:hover){.nav-group:hover>.nav-menu{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0) scale(1);transition-delay:0s}}
+/* 只用 .open，不用 :focus-within —— 点一下按钮它就拿到焦点，菜单被焦点撑着，
+   鼠标移开也不收，看起来就是「卡在那里」。键盘交给 JS 显式控制。 */
+.nav-group.open>.nav-menu{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0) scale(1);transition-delay:0s}
+.nav-group:hover>.nav-menu::after,.nav-group.open>.nav-menu::after{transform:scaleX(1)}
+
+.nav-mi{position:relative;display:block;padding:10px 22px 10px 24px;color:var(--ink-2);line-height:1.35;transition:background .25s,color .25s,padding-left .25s var(--ease)}
+.nav-mi span{display:block;font-size:14.5px;letter-spacing:.06em}
+.nav-mi i{display:block;font-family:var(--serif-en);font-style:normal;font-size:10px;letter-spacing:.24em;text-transform:uppercase;color:var(--ink-3);margin-top:3px;transition:color .25s}
+/* 左边那条金线：鼠标移上去时从中间展开 */
+.nav-mi::before{content:"";position:absolute;left:0;top:50%;width:3px;height:0;background:var(--accent);transform:translateY(-50%);transition:height .28s var(--ease)}
+.nav-mi:hover,.nav-mi.active{background:var(--paper-soft);color:var(--accent-deep);padding-left:28px}
+.nav-mi:hover::before,.nav-mi.active::before{height:62%}
+.nav-mi:hover i,.nav-mi.active i{color:var(--accent)}
+.nav-mi:focus-visible{outline:2px solid var(--accent-deep);outline-offset:-2px}
+/* 菜单开的时候条目依次滴下来，而不是整块跳出来 */
+@media(prefers-reduced-motion:no-preference){
+  .nav-menu .nav-mi{opacity:0;transform:translateY(-4px);transition:opacity .2s var(--ease),transform .24s var(--ease),background .25s,color .25s,padding-left .25s var(--ease)}
+  .nav-group:hover>.nav-menu .nav-mi,.nav-group.open>.nav-menu .nav-mi{opacity:1;transform:none}
+  .nav-menu .nav-mi:nth-child(1){transition-delay:.04s}
+  .nav-menu .nav-mi:nth-child(2){transition-delay:.07s}
+  .nav-menu .nav-mi:nth-child(3){transition-delay:.1s}
+  .nav-menu .nav-mi:nth-child(4){transition-delay:.13s}
+  .nav-menu .nav-mi:nth-child(5){transition-delay:.16s}
+  .nav-menu .nav-mi:nth-child(6){transition-delay:.19s}
+  .nav-menu .nav-mi:nth-child(n+7){transition-delay:.22s}
+}
+@media(prefers-reduced-motion:reduce){
+  .nav-menu{transition:opacity .01s,visibility .01s;transform:translate(-50%,0)}
+  .nav-menu::after{transition:none;transform:scaleX(1)}
+}
 .mobile-nav .drawer-head{color:var(--accent-deep)}
 .mobile-nav .drawer-sub{padding-left:22px;font-size:15px;opacity:.85}
 
