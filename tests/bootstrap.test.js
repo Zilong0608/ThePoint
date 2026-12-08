@@ -33,19 +33,21 @@ test('首批真实内容写入一次,配图走随代码发布的 public/media',(
     boot(db);
     // 这一项管的是种子数据本身；老站搬过来的那批带 legacy_id，在 legacy-import.test.js 里单独管
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
-    assert.equal(seeded('agents'),6);
+    assert.equal(seeded('agents'),5);
     assert.equal(seeded('partners'),12);
     // 搭站期间那三套示例房源已经删了，现在房源全部来自老站
     assert.equal(seeded('properties'),0);
     assert.equal(db.prepare("SELECT COUNT(*) n FROM properties WHERE images LIKE '%prop-albany%' OR images LIKE '%prop-dairyflat%'").get().n,0);
-    // 姓名未定的那位不能出现在正式站上
-    assert.deepEqual(db.prepare('SELECT name FROM agents WHERE visible=0').all().map(r=>r.name),['金融顾问(姓名待补充)']);
+    // 不留没有姓名的占位记录 —— 原来那条「金融顾问(姓名待补充)」已经删掉
+    assert.equal(db.prepare("SELECT COUNT(*) c FROM agents WHERE name LIKE '%待补充%'").get().c,0);
+    assert.deepEqual(db.prepare('SELECT name FROM agents WHERE visible=0').all().map(r=>r.name),[]);
     // 配图一律指向随代码发布的 public/media,不依赖持久化磁盘上的 uploads
     const paths=[
       ...db.prepare('SELECT photo p FROM agents WHERE legacy_id IS NULL').all().map(r=>r.p),
       ...db.prepare('SELECT logo p FROM partners WHERE legacy_id IS NULL').all().map(r=>r.p)
     ];
-    assert.equal(paths.length,18);
+    // 数量跟着上面两项走,加减种子数据时不用再回来改这个数字
+    assert.equal(paths.length,seeded('agents')+seeded('partners'));
     for(const p of paths)assert.match(p,/^media\/[\w.-]+$/,p);
     // 房源所在地区要进地区列表,否则前台筛选里挑不到
     for(const s of ['Albany','Dairy Flat'])assert.equal(db.prepare('SELECT COUNT(*) n FROM suburbs WHERE name=?').get(s).n,1,s);
@@ -88,7 +90,7 @@ test('后台删改过的内容,下次部署不会被塞回来',()=>{
     boot(db);
     const seeded=t=>db.prepare(`SELECT COUNT(*) n FROM ${t} WHERE legacy_id IS NULL`).get().n;
     assert.equal(db.prepare("SELECT COUNT(*) n FROM agents WHERE name='Nik Butler'").get().n,0,'删掉的专家复活了');
-    assert.equal(seeded('agents'),5);
+    assert.equal(seeded('agents'),4);
     assert.equal(seeded('partners'),9);
     assert.equal(db.prepare('SELECT COUNT(*) n FROM properties').get().n,before,'房源被重复写入了');
     assert.equal(db.prepare('SELECT title FROM properties WHERE id=?').get(victim).title,'改过的标题');

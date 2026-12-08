@@ -17,8 +17,7 @@ function seed() {
     insA.run('Rod Macfarlane', '地产', 'rodmac006@gmail.com', '021 755 588', 'media/agent-rod.jpg', '', 2);
     insA.run('Asli Can', '地产', 'asli@marsrealty.co.nz', '027 366 7776', 'media/agent-asli.jpg', '', 3);
     insA.run('Nik Butler', '地产', '', '022 460 5080', 'media/agent-nik.jpg', '', 4);
-    insA.run('金融顾问(姓名待补充)', '金融', '', '021 796 865', 'media/agent-finance.jpg', '', 5);
-    insA.run('Ben Zhao', '租务', '', '027 466 2399', 'media/agent-ben.jpg', '', 6);
+    insA.run('Ben Zhao', '租务', '', '027 466 2399', 'media/agent-ben.jpg', '', 5);
   }
   if (db.prepare('SELECT COUNT(*) c FROM properties').get().c === 0) {
     const insP = db.prepare(`INSERT INTO properties

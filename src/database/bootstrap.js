@@ -136,9 +136,6 @@ db.prepare(`INSERT OR IGNORE INTO suburbs (name, sort_order)
       ['Rod Macfarlane', '地产', 'rodmac006@gmail.com', '021 755 588', 'media/agent-rod.jpg', '', 1],
       ['Asli Can', '地产', 'asli@marsrealty.co.nz', '027 366 7776', 'media/agent-asli.jpg', '', 1],
       ['Nik Butler', '地产', '', '022 460 5080', 'media/agent-nik.jpg', '', 1],
-      /* 名字还没拿到,先隐藏:正式站上挂一个「姓名待补充」不好看。
-         后台「专家管理」补好姓名后把「显示」打开即可。 */
-      ['金融顾问(姓名待补充)', '金融', '', '021 796 865', 'media/agent-finance.jpg', '', 0],
       ['Ben Zhao', '租务', '', '027 466 2399', 'media/agent-ben.jpg', '', 1]
     ];
     const insA = db.prepare('INSERT INTO agents (name,category,email,phone,photo,bio,visible,sort_order) VALUES (?,?,?,?,?,?,?,?)');
